@@ -1,0 +1,9 @@
+{
+  "name": "BuzzVerse — K-POP 롤플레이 스튜디오",
+  "short_name": "BuzzVerse",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0a0913",
+  "theme_color": "#8b5cf6",
+  "lang": "ko"
+}
