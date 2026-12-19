@@ -241,6 +241,19 @@
                   <span>랜덤</span>
                 </button>
               </div>
+              <div class="pt-0.5 flex flex-wrap items-center gap-2">
+                <button type="button" id="mainCrossoverToggleBtn" role="switch" aria-checked="false"
+                  class="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/15 text-left transition-all cursor-pointer">
+                  <span class="text-sm shrink-0">🌐</span>
+                  <span class="flex flex-col leading-tight">
+                    <span class="text-[11.5px] font-extrabold text-white">방 간 소문 전파 크로스오버</span>
+                    <span id="mainCrossoverSub" class="text-[10px] font-medium text-slate-400">OFF · 방별 스토리 독립 집중</span>
+                  </span>
+                  <span id="mainCrossoverSwitchTrack" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-white/15 border border-white/20 transition-colors ml-1">
+                    <span id="mainCrossoverSwitchKnob" class="inline-block h-3.5 w-3.5 rounded-full bg-slate-300 shadow transition-transform translate-x-0.5"></span>
+                  </span>
+                </button>
+              </div>
             </div>
 
             <!-- Interactive Featured Spotlight Deck with Pagination -->
@@ -1566,6 +1579,7 @@
         savedArchives: [], // [{ id, charId, charName, title, savedAt, scenarioLabel, msgCount, snapshot }]
         draftInputs: {},
         multiverseRumors: [],
+        multiverseCrossoverEnabled: false,
         selectedPresetAvatar: AVATAR_PRESETS[0].src
       };
 
@@ -1592,6 +1606,7 @@
           if (Array.isArray(saved.savedArchives)) state.savedArchives = saved.savedArchives;
           if (saved.draftInputs && typeof saved.draftInputs === 'object') state.draftInputs = saved.draftInputs;
           if (Array.isArray(saved.multiverseRumors)) state.multiverseRumors = saved.multiverseRumors.slice(-12);
+          if (typeof saved.multiverseCrossoverEnabled === 'boolean') state.multiverseCrossoverEnabled = saved.multiverseCrossoverEnabled;
           if (typeof saved.autoTts === 'boolean') state.autoTts = saved.autoTts;
           if (saved.lengthMode === 'long' || saved.lengthMode === 'novel') state.lengthMode = saved.lengthMode;
           if (['novel', 'messenger', 'card'].includes(saved.chatViewMode)) state.chatViewMode = saved.chatViewMode;
@@ -1620,6 +1635,7 @@
             savedArchives: state.savedArchives,
             draftInputs: state.draftInputs,
             multiverseRumors: (state.multiverseRumors || []).slice(-12),
+            multiverseCrossoverEnabled: Boolean(state.multiverseCrossoverEnabled),
             autoTts: state.autoTts,
             lengthMode: state.lengthMode,
             chatViewMode: state.chatViewMode,
@@ -3510,6 +3526,7 @@
       }
 
       function recordMultiverseRumor(char, summaryText, place) {
+        if (!state.multiverseCrossoverEnabled) return;
         if (!char || !summaryText) return;
         const clean = String(summaryText).replace(/\s+/g, ' ').trim().slice(0, 90);
         if (clean.length < 10) return;
@@ -4766,6 +4783,7 @@
             return `[✅ 실제 공식 SNS·소속사 계정 규칙(필수)]: 기사·입장문·SNS 게시물 작성 시 가짜 아이디를 지어내지 말고 반드시 아래 실제 공식 계정을 사용하라 — 소속사 ${sp.agencyName}(인스타 ${sp.agencyIg}, X ${sp.agencyX}), 그룹 공식(인스타 ${sp.groupIg}, X ${sp.groupX}), 아티스트 개인 계정: ${memberHandles}.`;
           })(),
           (() => {
+            if (!state.multiverseCrossoverEnabled) return '';
             const otherRumors = (state.multiverseRumors || []).filter(r => r.roomId !== char.id).slice(-3);
             if (!otherRumors.length) return '';
             return `[🌐 멀티버스 소문 크로스오버 — 다른 대화방에서 퍼진 최신 이슈]: ${otherRumors.map(r => `[${r.who}/${r.place}] ${r.summary}`).join(' / ')} — 자연스러운 타이밍에 "${u}님, 어제 다른 곳에서 난리 났던 그 일 맞죠?"처럼 세계관이 연결된 듯 반응하라!`;
@@ -6417,6 +6435,44 @@
 
         document.getElementById('spotlightChatBtn').addEventListener('click', () => openChat('aespa_karina'));
         document.getElementById('spotlightGroupBtn').addEventListener('click', () => openChat('group_aespa'));
+        function syncMainCrossoverToggleUI() {
+          const btn = document.getElementById('mainCrossoverToggleBtn');
+          const sub = document.getElementById('mainCrossoverSub');
+          const track = document.getElementById('mainCrossoverSwitchTrack');
+          const knob = document.getElementById('mainCrossoverSwitchKnob');
+          if (!btn) return;
+          const on = Boolean(state.multiverseCrossoverEnabled);
+          btn.setAttribute('aria-checked', on ? 'true' : 'false');
+          btn.className = on
+            ? 'inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/50 text-left transition-all cursor-pointer shadow-lg shadow-violet-900/20'
+            : 'inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/15 text-left transition-all cursor-pointer';
+          if (sub) {
+            sub.textContent = on ? 'ON · 다른 방 이슈가 소문으로 전파됨' : 'OFF · 방별 스토리 독립 집중';
+            sub.className = on ? 'text-[10px] font-semibold text-violet-200' : 'text-[10px] font-medium text-slate-400';
+          }
+          if (track) {
+            track.className = on
+              ? 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-violet-500 border border-violet-300/60 transition-colors ml-1'
+              : 'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-white/15 border border-white/20 transition-colors ml-1';
+          }
+          if (knob) {
+            knob.className = on
+              ? 'inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform translate-x-4'
+              : 'inline-block h-3.5 w-3.5 rounded-full bg-slate-300 shadow transition-transform translate-x-0.5';
+          }
+        }
+        syncMainCrossoverToggleUI();
+        const mainCrossoverBtn = document.getElementById('mainCrossoverToggleBtn');
+        if (mainCrossoverBtn) {
+          mainCrossoverBtn.addEventListener('click', () => {
+            state.multiverseCrossoverEnabled = !state.multiverseCrossoverEnabled;
+            saveState();
+            syncMainCrossoverToggleUI();
+            showToast(state.multiverseCrossoverEnabled
+              ? '🌐 방 간 소문 크로스오버 ON: 다른 방 이슈가 연결됩니다!'
+              : '🔒 방 간 소문 크로스오버 OFF: 각 방 스토리에만 집중합니다!');
+          });
+        }
         document.getElementById('spotlightRandomBtn').addEventListener('click', () => {
           const members = state.characters.filter(c => c.mode === 'member');
           openChat(members[Math.floor(Math.random() * members.length)].id);
