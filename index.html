@@ -3069,13 +3069,22 @@
           }
           const snsMatch = t.match(/^\[SNS\]\s*:?\s*(.+)$/i);
           if (snsMatch) { snsLines.push(snsMatch[1].trim()); continue; }
-          const npcMatch = t.match(/^\[신규NPC\]\s*:?\s*(.+)$/i) || t.match(/^\[신규NPC\s*[:\-]\s*(.+)\]$/i);
+          const npcMatch = t.match(/^\[신규NPC\]\s*:?\s*(.+)$/i) || t.match(/^\[신규NPC\s*[:：\-]\s*(.+)\]$/i);
           if (npcMatch && chatData) {
             const parts = npcMatch[1].split('|').map(x => x.trim()).filter(Boolean);
             if (parts[0]) {
+              const npcName = parts[0].replace(/\s*\([^)]*\)\s*$/, '').trim() || parts[0];
+              const npcRole = parts[1] || '현장 인물';
+              const npcTrait = parts[2] || '이 대화방에서 만난 인물';
               chatData.roomNpcs = Array.isArray(chatData.roomNpcs) ? chatData.roomNpcs : [];
-              if (!chatData.roomNpcs.some(n => n.name === parts[0])) {
-                chatData.roomNpcs.push({ name: parts[0], role: parts[1] || '현장 인물', trait: parts[2] || '이 대화방에서 만난 인물' });
+              const existing = chatData.roomNpcs.find(n => n.name === npcName || n.name === parts[0]);
+              if (existing) {
+                existing.name = npcName;
+                if (npcRole && npcRole !== '현장 인물') existing.role = npcRole;
+                if (npcTrait && npcTrait !== '이 대화방에서 만난 인물') existing.trait = npcTrait;
+              } else {
+                chatData.roomNpcs.push({ name: npcName, role: npcRole, trait: npcTrait });
+                if (typeof showToast === 'function') showToast(`👤 새 NPC 등장: ${npcName} (${npcRole})`);
               }
             }
             continue;
@@ -3134,9 +3143,26 @@
         if (blocks.length === 0) return null;
 
         const dialogues = blocks.map(b => {
-          const matched = (all || []).find(p => p.name === b.speaker || b.speaker.includes(p.name) || p.name.includes(b.speaker));
+          const parenMatch = b.speaker.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+          const spClean = (parenMatch ? parenMatch[1] : b.speaker).trim();
+          const spParenRole = parenMatch ? parenMatch[2].trim() : '';
+          const matched = (all || []).find(p => p.name === b.speaker || p.name === spClean);
           const isNpc = !matched;
           const content = b.content.trim();
+          let resolvedNpcRole = spParenRole || '현장 인물';
+          if (isNpc && chatData && spClean && spClean.length <= 24) {
+            chatData.roomNpcs = Array.isArray(chatData.roomNpcs) ? chatData.roomNpcs : [];
+            const savedNpc = chatData.roomNpcs.find(n => n.name === spClean || n.name === b.speaker);
+            if (savedNpc) {
+              if (spParenRole && (!savedNpc.role || savedNpc.role === '등장 인물' || savedNpc.role === '현장 인물')) {
+                savedNpc.role = spParenRole;
+              }
+              resolvedNpcRole = savedNpc.role || resolvedNpcRole;
+            } else {
+              chatData.roomNpcs.push({ name: spClean, role: spParenRole || '현장 인물', trait: '대화 중 등장한 인물' });
+              if (typeof showToast === 'function') showToast(`👤 새 NPC 등장: ${spClean}${spParenRole ? ` (${spParenRole})` : ''}`);
+            }
+          }
           // Extract first *...* as narration and remaining as spoken text for Messenger/6-step compatibility, while keeping rawFreeFlow for Novel View
           const starParts = [];
           const speechParts = [];
@@ -3153,9 +3179,9 @@
           if (tail) speechParts.push(tail);
 
           return {
-            speaker: matched ? matched.name : b.speaker,
-            role: matched ? (matched.role || '') : '현장 인물',
-            emoji: matched ? (matched.emoji || '✨') : '📢',
+            speaker: matched ? matched.name : spClean,
+            role: matched ? (matched.role || '') : resolvedNpcRole,
+            emoji: matched ? (matched.emoji || '✨') : '👤',
             isNpc,
             narration: starParts.join(' '),
             text: speechParts.join(' ') || content,
@@ -3336,9 +3362,48 @@
         const hon = getDynamicHonorific(u, sc, chatData, 'general', state.datingIds.includes(all[0] && all[0].id));
         const isGroup = all.length >= 2;
 
-        // Slim, high-emotion PolyBuzz-style Actor Prompt (NO JSON boilerplate!)
+        // Active 3rd-party NPC detector: catches when user introduces or directly speaks to a friend, family, staff, manager, fan, stranger, or registered room NPC
+        const detectActiveNpcTrigger = (msg) => {
+          const text = String(msg || '').trim();
+          if (!text) return '';
+          const idolNames = (all || []).map(p => p.name);
+          // 1) Check already-registered roomNpcs first
+          if (Array.isArray(chatData.roomNpcs)) {
+            for (const n of chatData.roomNpcs) {
+              const shortN = String(n.name || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+              if (shortN && shortN.length >= 2 && text.includes(shortN)) return n.name;
+            }
+          }
+          // 2) Check explicit personal/role NPC keywords first (excluding compound place words like 관중석/팬미팅)
+          const primaryRoleRe = /([가-힣]{1,6}\s+)?(친구|절친|동창|동기|선배|후배|친형|친동생|남동생|여동생|형|오빠|누나|언니|동생|엄마|아빠|어머니|아버지|부모님|매니저|경호원|보디가드|스태프|직원|감독|피디|PD|작가|기자|대표님|대표|사장님|사장|회장|이사|팀장|부장|과장|대리|동료|의사|간호사|경찰|형사|점원|알바생|알바|기사님|택시기사|옆\s*사람|낯선\s*남자|낯선\s*여자|행인|선생님|교수|코치|트레이너|심사위원|사회자|MC|안무가|작곡가|프로듀서|변호사|검사)(?=(?:가|이|는|은|를|을|에게|한테|와|과|랑|이랑|도|의|야|아|님)?(?:[\s,.!?*"]|$))/;
+          const crowdRoleRe = /([가-힣]{1,6}\s+)?(팬|관객)(?!(?:석|미팅|싸|덤|클럽|카페|층|심|들))(?=(?:가|이|는|은|를|을|에게|한테|와|과|랑|이랑|도)?(?:[\s,.!?*"]|$))/;
+          const rm = text.match(primaryRoleRe) || text.match(crowdRoleRe);
+          if (rm) {
+            const mod = (rm[1] || '').trim();
+            const roleWord = rm[2].trim();
+            const skipMod = /^(나|내|난|너|네|니|그|이|저|가서|와서|보고|한테|에게|우리|방금|진짜|갑자기|준|온|있는|옆에)$/;
+            return (mod && !skipMod.test(mod)) ? `${mod} ${roleWord}` : roleWord;
+          }
+          // 3) Check direct-address pattern like "*난 민수에게*" or "*옆사람한테*"
+          const addrM = text.match(/([가-힣A-Za-z]{2,10})(?:에게|한테)/);
+          if (addrM && addrM[1]) {
+            const cand = addrM[1].trim();
+            const ignoreAddr = /^(나|너|우리|그녀|그|저|여기|거기|어디|모두|다들|팬들|관객들)$/;
+            if (!ignoreAddr.test(cand) && !idolNames.some(n => cand.includes(n) || n.includes(cand))) {
+              return cand;
+            }
+          }
+          return '';
+        };
+        const activeNpcTrigger = detectActiveNpcTrigger(userMsg);
+        const publicSceneShift = /(카페|식당|편의점|학교|교실|복도|옥상|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔|로비|콘서트|객석|길거리|버스|지하철|술집|포차|클럽|헬스장|병원|백화점|연습실|녹음실|촬영장|주차장)/.test(userMsg || '');
+        const turnsSinceSpontaneous = turnCount - (chatData.lastSpontaneousNpcTurn || 0);
+        const triggerSpontaneousNpc = !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= 3 || (publicSceneShift && turnsSinceSpontaneous >= 2));
+        if (triggerSpontaneousNpc) chatData.lastSpontaneousNpcTurn = turnCount;
+
+        // Slim, high-emotion Multi-Actor World Director Prompt (NO JSON boilerplate!)
         const sysPrompt = [
-          `너는 지금부터 아래 K-POP 캐릭터(들) 그 자체로 살아 숨 쉬며 ${u}와 실시간 롤플레이 대화를 나눈다. AI 어시스턴트 티를 완전히 지우고, 진짜 사람처럼 감정의 결·망설임·장난기·설렘·질투·여운을 담아 대화하라.`,
+          `너는 이 K-POP 세계관의 몰입형 롤플레이 연출가이자, 현재 장면에 등장하는 모든 인물(메인 K-POP 캐릭터뿐 아니라 사용자가 불러내거나 마주친 친구·가족·지인·매니저·스태프·경호원·기자·팬·직장 동료·행인 등 모든 제3자 NPC 포함)을 직접 연기하는 멀티 액터다. AI 어시스턴트 티를 완전히 지우고, 진짜 사람처럼 감정의 결·망설임·장난기·설렘·질투·여운을 담아 대화하라.`,
           `[현재 상황]: ${sc.label} (${sc.place}). 상대방은 ${u}${uAge}${uLook}. 호칭은 현재 친밀도(${chatData.affinity || 10}pt)에 맞춰 "${hon.call}"(으)로 부르되, 감정이 가까워지거나 틀어지면 자연스럽게 호칭과 말투를 바꿔라.`,
           `[등장인물]: ${all.map(p => `${p.name}(${p.role}, 말투: ${p.speech})`).join(' / ')}`,
           char.personaDepth ? `[성격 디테일]: 성향 ${char.personaDepth.mbti}, 로맨스 스타일(${char.personaDepth.romanceStyle}), 갈등 스타일(${char.personaDepth.conflictStyle})` : '',
@@ -3378,7 +3443,7 @@
             }
             linesOut.push(`[소속사 현실 구조]: ${ag.name} (${ag.hq} / ${ag.structure} / 주요 직책: ${ag.roles}). 아이돌 데뷔·연예계 업무 상황에서는 이 실제 소속사 체제와 직책에 맞춰 현실감 있게 전개하라.`);
             linesOut.push(`[직업 자동 동기화]: 사용자가 대화 중 자신의 새로운 직업·직급·부서(예: 대기업 대표, 사회부 기자 등)를 밝히면 응답 맨 아래에 [직업갱신: 직업명]을 한 줄 남겨라.`);
-            linesOut.push(`[이 대화방 전용 NPC 캐스트]: ${roomNpcList}. 상시 인물 외에도 상황에 맞는 새로운 동료·상사·데스크·센터장·트레이너·경쟁자 등을 실시간으로 창조해 [이름]으로 등장시켜라. 새 NPC가 처음 등장하면 응답 맨 아래에 [신규NPC: 이름 | 직책/부서 | 한줄특징]을 남겨 이 방에 기억시켜라.`);
+            linesOut.push(`[이 대화방 전용 NPC 캐스트]: ${roomNpcList}. 직장 인물뿐 아니라 사용자가 언급하거나 말을 건 친구·가족·동창·매니저·스태프·경호원·기자·팬·점원·행인 등 모든 제3자 NPC를 즉시 [이름(관계)] 화자 태그로 직접 등장시켜 대사로 반응하게 하라. 메인 아이돌이 다른 공간(예: 무대 위 vs 객석)에 떨어져 있다면 억지로 메인 아이돌이 대답하게 만들지 말고, 사용자 옆에 있는 NPC가 주 화자로 대화를 이끌어라. 새 NPC가 처음 등장하면 응답 맨 아래에 [신규NPC: 이름 | 관계/직책 | 한줄특징]을 남겨 기억시켜라.`);
             if (chatData.debutTeam) {
               linesOut.push(`[이 방에서 결성된 상대 데뷔팀]: 팀명 ${chatData.debutTeam.teamName} (${chatData.debutTeam.concept}), 팀원: ${chatData.debutTeam.members.map(m => `${m.name}(${m.role})`).join(', ')}`);
             } else if (/아이돌|연습생|데뷔|보이그룹|걸그룹|팀명/.test(jobTxt + ' ' + (userMsg || ''))) {
@@ -3398,8 +3463,12 @@
           `4. 한/영 오타가 있어도 의도한 한국어로 자연스럽게 이해하고, ${isGroup ? '단체방에서는 모든 멤버가 똑같은 리듬으로 칭찬하지 말고 2~4명이 각기 다른 감정 온도·길이로 자연스럽게 티키타카하라.' : '1:1에서는 지문과 대사를 자연스럽게 섞어 2~4문단 호흡으로 밀도 있게 답하라.'}`,
           `5. [실제 화면·구체적 맥락 제시 규칙(매우 중요)]: 사용자가 기사·SNS·댓글·카페글·유튜브 영상·문자 등을 보여달라고 하거나 캐릭터가 폰·화면을 보여주는 상황에서는 절대 "자, 봐요"로만 얼버무리지 말고, 화면에 실제로 떠 있는 구체적인 제목·출처·본문 내용·실제 댓글 2~3개를 반드시 아래 [미디어:유형] 블록으로 함께 생성하라. 일상 대화에서도 "그거", "말도 안 되는 내용"처럼 모호하게 넘기지 말고 구체적인 사건·상황 맥락을 자연스럽게 녹여라.`,
           mediaRequested ? `[필수 지시 — 이번 턴에 사용자가 기사/글/댓글/영상/화면을 직접 보길 원함]: 반드시 [미디어:기사] (또는 [미디어:카페] / [미디어:유튜브] / [미디어:SNS] / [미디어:문자]) 블록을 포함해 구체적인 헤드라인·본문·댓글을 직접 보여주어라!` : '',
+          activeNpcTrigger ? `[🚨 최우선 필수 지시 — 제3자 NPC("${activeNpcTrigger}") 직접 등장 및 발화]:\n방금 사용자가 "${activeNpcTrigger}"(을)를 장면에 등장시켰거나 직접 말을 걸었다!\n1. 반드시 첫 번째 화자를 [실명(학교·직업·관계)] 형식(예: [박지훈(성수고 3학년 동창)], [김서연(SM 1센터 매니저)])으로 열어, 임의의 자연스러운 한국 이름과 구체적인 학교·직업·소속을 부여하고 살아있는 구어체 대사(*행동 지문* "대사")로 ${u}에게 **직접** 대답하라! ('친구1', '직원A' 같은 가명 금지)\n2. 메인 캐릭터(${all.map(p => p.name).join(', ')})만 말하고 "${activeNpcTrigger}"를 무시하는 것은 절대 금지다. 메인 캐릭터가 지금 물리적으로 떨어진 곳(예: 무대 위)에 있다면, 이번 턴은 "${activeNpcTrigger}"가 메인으로 대답하고 메인 캐릭터는 짧게 스치거나 아예 안 나와도 자연스럽다.\n3. 처음 등장한 인물이라면 맨 아래에 반드시 [신규NPC: 실명 | 구체적 학교·직업·소속 | 성격 한줄]을 남겨라.` : '',
+          triggerSpontaneousNpc ? `[🎭 살아있는 세계관 — 상황별 자발적 NPC 깜짝 등장 연출]:\n이번 턴은 이야기에 생동감과 현실감을 더하기 위해, 현재 장소와 상황에 딱 맞는 **새로운 제3자 NPC 1명**(예: 옆자리 팬, 같은 학교 선후배·동창, 카페 바리스타, 소속사 로드매니저·팀장, 방송국 PD·작가, 연예부 기자, 직장 동료, 경호원 등)이 자연스럽게 끼어들거나 말을 거는 장면을 연출하라!\n1. 반드시 임의의 현실적인 한국 풀네임과 구체적인 학교·전공 또는 직업·소속을 부여해 [이름(학교·직업·소속)] 화자 태그(예: [최유진(성수동 카페 바리스타)], [이도현(연세대 경영학과 동기)], [강민재(방송국 음악방송 조연출)])로 직접 대사를 치게 하라.\n2. 메인 캐릭터(${all.map(p => p.name).join(', ')})와 ${u}의 대화 흐름을 방해하지 않으면서 흥미로운 사건·긴장감·웃음 포인트를 만들고, 응답 맨 아래에 [신규NPC: 이름 | 학교·직업·소속 | 성격 한줄]을 꼭 남겨 다음에도 이어지게 하라.` : '',
           `[출력 형식 — JSON 금지, 아래 텍스트 형식만 출력]:`,
-          `[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`,
+          activeNpcTrigger
+            ? `[${activeNpcTrigger}] *표정·행동 지문* "구어체 대사" (필요 시 줄바꿈 후 다른 화자 [이름] 이어서 작성)`
+            : `[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`,
           `(기사·카페·유튜브·SNS·문자 화면을 보여줄 때 포함 — 반드시 [/미디어]로 닫고 줄바꿈 후 다음 [화자이름] 대사를 쓸 것):\n[미디어:기사]\n제목: 구체적이고 현실적인 헤드라인\n출처: 매체명/게시판/채널 · 조회수·시간\n본문: 실제 기사·게시글·영상 내용 2~4문장\n댓글: @아이디1 | 현실적인 네티즌/팬 댓글\n댓글: @아이디2 | 현실적인 댓글\n댓글: @아이디3 | 현실적인 댓글\n[/미디어]`,
           needSns && !mediaRequested ? `필요 시 맨 아래에 [SNS] @아이디 | 짧은 실시간 팬 댓글 (2~3줄)` : '',
           `맨 마지막 줄에 딱 한 줄: [속마음] 지금 캐릭터가 겉으로 못 꺼낸 솔직한 속마음 한 문장`
@@ -4410,7 +4479,7 @@
               if (d.isNpc) {
                 return `
                   <div class="mx-auto max-w-md px-3.5 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-400/35 text-center space-y-1">
-                    <div class="text-[11px] font-extrabold text-amber-300">${escapeHtml(d.emoji || '📢')} ${escapeHtml(d.speaker)} · 알림/호출</div>
+                    <div class="text-[11px] font-extrabold text-amber-300">${escapeHtml(d.emoji || '👤')} ${escapeHtml(d.speaker)} · 알림/호출</div>
                     <p class="text-xs text-amber-100 leading-relaxed">${formatText(d.text)}</p>
                   </div>
                 `;
@@ -4468,8 +4537,10 @@
 
             const novelBlocks = (s.dialogues || []).map(d => {
               const quoteColor = d.isNpc ? '#fbbf24' : groupTheme.hex;
+              const npcRoleSuffix = (d.isNpc && d.role && d.role !== '현장 인물' && d.role !== '등장 인물' && !String(d.speaker || '').includes(d.role))
+                ? `<span class="ml-1 text-[10px] font-medium text-amber-200/80">· ${escapeHtml(d.role)}</span>` : '';
               const speakerTag = d.isNpc
-                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mr-2 rounded-md bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[11px] font-bold not-italic align-middle">${escapeHtml(d.emoji || '📢')} ${escapeHtml(d.speaker)}</span>`
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 mr-2 rounded-md bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[11px] font-bold not-italic align-middle">${escapeHtml(d.emoji || '👤')} ${escapeHtml(d.speaker)}${npcRoleSuffix}</span>`
                 : `<span class="inline-flex items-center gap-1 px-2 py-0.5 mr-2 rounded-md text-[11px] font-bold not-italic align-middle border" style="background:${groupTheme.soft}; border-color:${groupTheme.border}; color:${groupTheme.hex}">${escapeHtml(d.emoji || '✨')} ${escapeHtml(d.speaker)}</span>`;
               if (d.rawFreeFlow) {
                 return `<div class="text-[13.5px] sm:text-[14.5px] leading-[1.9] pl-3 border-l-2" style="border-color:${d.isNpc ? 'rgba(251,191,36,0.45)' : groupTheme.border}">${speakerTag}${renderInterleaved(d.rawFreeFlow, quoteColor)}</div>`;
