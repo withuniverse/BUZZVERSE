@@ -3,12 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#0a0913" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="BuzzVerse" />
   <title>BuzzVerse — K-POP 아이돌 &amp; AI 캐릭터 장문 롤플레이</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -76,6 +70,11 @@
     }
     .msg-enter { animation: fadeSlideUp 0.24s ease-out forwards; }
   </style>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0d0b1a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BuzzVerse" />
 </head>
 <body class="h-screen overflow-hidden bg-[#0a0913] text-[#f4f3ff] selection:bg-violet-500/40">
 
@@ -4760,9 +4759,9 @@
         })();
 
         // Track per-member attention for group favoritism/jealousy detection
-        if (all.length >= 2) {
+        if (currentRoomMembers.length >= 2) {
           chatData.memberAttention = chatData.memberAttention || {};
-          const mentionedInMsg = all.filter(p => clean.includes(p.name));
+          const mentionedInMsg = currentRoomMembers.filter(p => clean.includes(p.name));
           mentionedInMsg.forEach(p => { chatData.memberAttention[p.id] = (chatData.memberAttention[p.id] || 0) + 1; });
         }
 
@@ -4772,25 +4771,31 @@
         };
 
         let structured = null;
-        if (state.geminiApiKey) {
-          structured = await fetchGeminiStructured(char, chatData, clean, newlySummoned, directives, {
-            onStreamChunk: (partial) => {
-              const tEl = document.getElementById('typingIndicator');
-              if (tEl) {
-                tEl.className = 'msg-enter rounded-2xl bg-[#181722]/95 border border-violet-400/35 p-4 text-[13.5px] sm:text-[14.5px] leading-[1.85] text-slate-100 shadow-2xl';
-                tEl.innerHTML = `<div class="text-[10px] font-bold text-fuchsia-300 mb-1.5">⚡ 실시간 생성 중...</div><div>${formatLiveStreamHtml(partial)}</div>`;
-                stream.scrollTop = stream.scrollHeight;
+        try {
+          if (state.geminiApiKey) {
+            structured = await fetchGeminiStructured(char, chatData, clean, newlySummoned, directives, {
+              onStreamChunk: (partial) => {
+                const tEl = document.getElementById('typingIndicator');
+                if (tEl) {
+                  tEl.className = 'msg-enter rounded-2xl bg-[#181722]/95 border border-violet-400/35 p-4 text-[13.5px] sm:text-[14.5px] leading-[1.85] text-slate-100 shadow-2xl';
+                  tEl.innerHTML = `<div class="text-[10px] font-bold text-fuchsia-300 mb-1.5">⚡ 실시간 생성 중...</div><div>${formatLiveStreamHtml(partial)}</div>`;
+                  stream.scrollTop = stream.scrollHeight;
+                }
               }
-            }
-          });
-        }
-        if (!structured) {
-          await new Promise(r => setTimeout(r, 450));
+            });
+          }
+          if (!structured) {
+            await new Promise(r => setTimeout(r, 450));
+            structured = buildStructuredScene(char, clean, chatData, 0, false, profileUpdates, newlySummoned, directives, npcEventOpts);
+          }
+        } catch (err) {
+          console.error('sendUserMessage error:', err);
+          showToast('답변 생성 중 오류가 발생해 내장 엔진으로 이어갑니다.');
           structured = buildStructuredScene(char, clean, chatData, 0, false, profileUpdates, newlySummoned, directives, npcEventOpts);
+        } finally {
+          const existingTyping = document.getElementById('typingIndicator');
+          if (existingTyping) existingTyping.remove();
         }
-
-        const existingTyping = document.getElementById('typingIndicator');
-        if (existingTyping) existingTyping.remove();
 
         const aiMsg = {
           id: 'a_' + Date.now(), role: 'assistant', structured,
@@ -4856,25 +4861,30 @@
         };
 
         let structured = null;
-        if (state.geminiApiKey) {
-          structured = await fetchGeminiStructured(char, chatData, '', [], [], {
-            isContinue: true,
-            onStreamChunk: (partial) => {
-              const tEl = document.getElementById('typingIndicator');
-              if (tEl) {
-                tEl.innerHTML = `<div class="text-[10px] font-bold text-emerald-300 mb-1.5">▶ 실시간 이어서 전개 중...</div><div>${formatLiveStreamHtml(partial)}</div>`;
-                stream.scrollTop = stream.scrollHeight;
+        try {
+          if (state.geminiApiKey) {
+            structured = await fetchGeminiStructured(char, chatData, '', [], [], {
+              isContinue: true,
+              onStreamChunk: (partial) => {
+                const tEl = document.getElementById('typingIndicator');
+                if (tEl) {
+                  tEl.innerHTML = `<div class="text-[10px] font-bold text-emerald-300 mb-1.5">▶ 실시간 이어서 전개 중...</div><div>${formatLiveStreamHtml(partial)}</div>`;
+                  stream.scrollTop = stream.scrollHeight;
+                }
               }
-            }
-          });
-        }
-        if (!structured) {
-          await new Promise(r => setTimeout(r, 350));
+            });
+          }
+          if (!structured) {
+            await new Promise(r => setTimeout(r, 350));
+            structured = buildStructuredScene(char, '*잠시 말없이 상대를 바라보며 다음 반응을 기다렸다*', chatData, (chatData.messages.length % 4), false);
+          }
+        } catch (err) {
+          console.error('continueScene error:', err);
           structured = buildStructuredScene(char, '*잠시 말없이 상대를 바라보며 다음 반응을 기다렸다*', chatData, (chatData.messages.length % 4), false);
+        } finally {
+          const existingTyping = document.getElementById('typingIndicator');
+          if (existingTyping) existingTyping.remove();
         }
-
-        const existingTyping = document.getElementById('typingIndicator');
-        if (existingTyping) existingTyping.remove();
 
         const aiMsg = {
           id: 'a_' + Date.now(), role: 'assistant', structured,
