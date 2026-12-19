@@ -4462,6 +4462,29 @@
           };
         }).filter(d => d.text || d.narration);
 
+        // Hard guard: if soloMode is true, never emit character dialogue badges; or if an idol badge is clearly speaking user's own monologue
+        if (soloMode && dialogues.length > 0) {
+          const extraScene = dialogues.map(d => (d.rawFreeFlow || d.text || '').replace(/\*([^*]+)\*/g, '$1').trim()).filter(Boolean).join('\n');
+          if (extraScene) sceneText = [sceneText, extraScene].filter(Boolean).join('\n\n');
+          dialogues.length = 0;
+        } else if (dialogues.length > 0) {
+          for (let i = dialogues.length - 1; i >= 0; i--) {
+            const d = dialogues[i];
+            const spName = String(d.speaker || '').trim();
+            const fullD = `${d.rawFreeFlow || ''} ${d.text || ''}`;
+            const selfRefArtifact = spName && (
+              fullD.includes(`${spName}의 사인`) ||
+              fullD.includes(`${spName} 사인`) ||
+              fullD.includes(`${spName}의 앨범`) ||
+              fullD.includes(`${spName} 포토카드`)
+            );
+            if (selfRefArtifact) {
+              const cleaned = (d.rawFreeFlow || d.text || '').replace(/\*([^*]+)\*/g, '$1').trim();
+              if (cleaned) sceneText = [sceneText, cleaned].filter(Boolean).join('\n\n');
+              dialogues.splice(i, 1);
+            }
+          }
+        }
         if (dialogues.length === 0 && !sceneText) return null;
 
         // Parse optional [SNS] lines
@@ -4681,10 +4704,12 @@
         const lastAiMsg = [...(chatData.messages || [])].reverse().find(m => m.role === 'assistant');
         const prevWasSolo = Boolean(lastAiMsg && lastAiMsg.structured && (lastAiMsg.structured.isSoloScene || !(lastAiMsg.structured.dialogues && lastAiMsg.structured.dialogues.length)));
         const hasActualArrivalOrMove = /(도착했|들어갔|나갔|나왔|출근했|찾아갔|만났|마주쳤|향했|이동했|갔어|갔다)/.test(userMsg || '');
-        const isSoloScene = (hasExplicitSoloCue || (prevWasSolo && !hasActualArrivalOrMove)) && !hasDirectOtherMention && !(opts && opts.isContinue);
         const recentSceneHint = (chatData.messages || []).slice(-2).map(m => `${(m.structured && m.structured.scene) || ''} ${m.text || ''}`).join(' ');
         const placeAndSceneCtx = `${(chatData.worldClock && chatData.worldClock.place) || ''} ${userMsg || ''} ${recentSceneHint}`;
         const isPrivateSpace = /(우리\s*집|자취방|내\s*방|침실|거실|안방|집\s*안|집에서|집으로|신혼집|숙소|기숙사|호텔\s*방|객실|차\s*안|승합차|밴\s*안|화장실|욕실|개인\s*방|옥탑방|원룸|오피스텔|아파트|침대|소파|방안)/.test(placeAndSceneCtx);
+        const isSharedHomeStory = /(신혼|동거|같이\s*살|함께\s*있|내\s*옆에|소파에\s*나란히|둘이\s*있|단둘이)/.test(`${sc.label || ''} ${placeAndSceneCtx}`);
+        const privateAloneInRoom = isPrivateSpace && !isSharedHomeStory && !hasActualArrivalOrMove;
+        const isSoloScene = (hasExplicitSoloCue || (prevWasSolo && !hasActualArrivalOrMove) || privateAloneInRoom) && !hasDirectOtherMention && !(opts && opts.isContinue);
         const isPublicSpace = !isPrivateSpace && /(카페|식당|편의점|학교|교실|복도|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔\s*로비|로비|콘서트|객석|길거리|버스|지하철|술집|포차|백화점|촬영장|백스테이지|현장|행사장)/.test(placeAndSceneCtx);
         const isLateNight = Boolean(chatData.worldClock && (chatData.worldClock.timeMinutes >= 23 * 60 || chatData.worldClock.timeMinutes < 6 * 60));
         const qCfg = chatData.qualityConfig || { pacing: 'novel', proactivity: 'balanced', creativity: 'standard', realismMode: 'balanced', antiCliche: true, pinnedFacts: [] };
@@ -4728,7 +4753,9 @@
           `너는 이 K-POP 세계관의 몰입형 롤플레이 연출가이자, 현재 장면에 등장하는 모든 인물(메인 K-POP 캐릭터뿐 아니라 사용자가 불러내거나 마주친 친구·가족·지인·매니저·스태프·경호원·기자·팬·직장 동료·행인 등 모든 제3자 NPC 포함)을 직접 연기하는 멀티 액터다. AI 어시스턴트 티를 완전히 지우고, 진짜 사람처럼 감정의 결·망설임·장난기·설렘·질투·여운을 담아 대화하라.`,
           `[현재 상황]: ${sc.label} (${sc.place}). 상대방은 ${u}${uAge}${uLook}. 호칭은 현재 친밀도(${chatData.affinity || 10}pt)에 맞춰 "${hon.call}"(으)로 부르되, 감정에 따라 말투만 자연스럽게 조절하라.`,
           `[🚨 주인공 이름 절대 고정]: 사용자의 이름은 정확히 "${u}"이다. 대사·지문·호칭·기사·SNS·댓글 어디서든 "${u}"을(를) 비슷한 다른 이름(예: 은철·윤철·원철·우철·민철 등)이나 엉뚱한 이름으로 절대 바꿔 부르지 말고, 반드시 "${u}" 철자 그대로만 사용하라.`,
-          `[등장인물]: ${all.map(p => `${p.name}(${p.role}, 말투: ${p.speech})`).join(' / ')}`,
+          isSoloScene
+            ? `[현재 공간 인원]: 오직 ${u} 혼자뿐이다! (${all.map(p => p.name).join(', ')}은(는) 지금 이 장소에 없다 — 절대 등장시키거나 화자 태그를 붙이지 마라!)`
+            : `[등장인물]: ${all.map(p => `${p.name}(${p.role}, 말투: ${p.speech})`).join(' / ')}`,
           char.personaDepth ? `[성격 디테일]: 성향 ${char.personaDepth.mbti}, 로맨스 스타일(${char.personaDepth.romanceStyle}), 갈등 스타일(${char.personaDepth.conflictStyle})` : '',
           STORY_TONE_PROMPTS[chatData.storyTone || 'tiki'] || STORY_TONE_PROMPTS.tiki,
           (Array.isArray(qCfg.pinnedFacts) && qCfg.pinnedFacts.length > 0) ? `[📌 절대 기억 핀 — 어떤 상황에서도 절대 어기거나 잊지 말 것]:\n${qCfg.pinnedFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
