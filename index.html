@@ -582,6 +582,7 @@
                 <button type="button" data-story-tone="drama" class="story-tone-btn px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors">🎬 진지</button>
               </div>
               <button type="button" id="compressMemoryBtn" class="shrink-0 px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/30 border border-sky-400/30 text-[11px] font-semibold text-sky-200 transition-colors" title="지금까지 대화의 핵심 사건·약속을 장기 기억으로 압축 저장">🧠 기억 압축</button>
+              <button type="button" id="openQualityPanelBtn" class="shrink-0 px-2.5 py-1 rounded-full bg-fuchsia-500/15 hover:bg-fuchsia-500/30 border border-fuchsia-400/35 text-[11px] font-bold text-fuchsia-200 transition-colors" title="클리셰 차단·문체 호흡·절대 기억 핀·전개 주도권·창의성 설정">🎛️ 대화 품질</button>
               <div id="quickReplies" class="flex items-center gap-1.5"></div>
             </div>
 
@@ -3095,6 +3096,45 @@
         if (!Array.isArray(chatData.userCallbacks)) chatData.userCallbacks = [];
         if (!Array.isArray(chatData.witnessEvents)) chatData.witnessEvents = [];
         if (typeof chatData.userReputation !== 'string') chatData.userReputation = '';
+        if (!chatData.qualityConfig || typeof chatData.qualityConfig !== 'object') {
+          chatData.qualityConfig = {
+            pacing: 'novel',
+            proactivity: 'balanced',
+            creativity: 'standard',
+            realismMode: 'balanced',
+            antiCliche: true,
+            pinnedFacts: []
+          };
+        } else {
+          if (!chatData.qualityConfig.pacing) chatData.qualityConfig.pacing = 'novel';
+          if (!chatData.qualityConfig.proactivity) chatData.qualityConfig.proactivity = 'balanced';
+          if (!chatData.qualityConfig.creativity) chatData.qualityConfig.creativity = 'standard';
+          if (!chatData.qualityConfig.realismMode) chatData.qualityConfig.realismMode = 'balanced';
+          if (typeof chatData.qualityConfig.antiCliche !== 'boolean') chatData.qualityConfig.antiCliche = true;
+          if (!Array.isArray(chatData.qualityConfig.pinnedFacts)) chatData.qualityConfig.pinnedFacts = [];
+        }
+      }
+
+      const CLICHE_WATCHLIST = [
+        '피식 웃', '압도적인 피지컬', '조각 같은', '묘한 기류', '눈을 가늘게',
+        '입꼬리가 올라', '입꼬리를 올', '심장이 멎', '숨을 들이키', '시선을 고정',
+        '살짝 씩 웃', '손사래를 치', '넋을 놓', '영화의 한 장면', '전율이 흐르', '얼굴이 터질 듯'
+      ];
+
+      function detectRecentCliches(chatData) {
+        if (!chatData || !Array.isArray(chatData.messages)) return [];
+        const recentAssistantText = chatData.messages
+          .filter(m => m.role === 'assistant')
+          .slice(-4)
+          .map(m => {
+            if (m.structured && Array.isArray(m.structured.dialogues)) {
+              return m.structured.dialogues.map(d => d.rawFreeFlow || `${d.narration || ''} ${d.text || ''}`).join(' ');
+            }
+            return m.text || '';
+          })
+          .join(' ');
+        if (!recentAssistantText) return [];
+        return CLICHE_WATCHLIST.filter(phrase => recentAssistantText.includes(phrase)).slice(0, 8);
       }
 
       function formatWorldClock(wc) {
@@ -3257,7 +3297,7 @@
             if (!ml || /^\[\/미디어\]$/i.test(ml)) continue;
             const tm = ml.match(/^(?:제목|헤드라인)\s*[:：]\s*(.+)$/);
             if (tm) { title = tm[1].replace(/^\*\*|\*\*$/g, '').trim(); continue; }
-            const sm = ml.match(/^(?:출처|매체|채널|게시판|정보)\s*[:：]\s*(.+)$/);
+            const sm = ml.match(/^(?:출처|매체|채널|게시판|정보|작성자)\s*[:：]\s*(.+)$/);
             if (sm) { source = sm[1].replace(/^\*\*|\*\*$/g, '').trim(); continue; }
             const bm = ml.match(/^(?:본문|내용|요약)\s*[:：]\s*(.+)$/);
             if (bm) { bodyParts.push(bm[1].trim()); continue; }
@@ -3293,6 +3333,18 @@
         const unclosedMediaRe = new RegExp('\\[미디어(?:\\s*[:：\\-]\\s*([^\\]]+))?\\]([\\s\\S]*?)(?=\\n\\[(?:' + stopTagAlternation + ')(?:\\]|[:：\\-])|$)', 'gi');
         working = working.replace(unclosedMediaRe, (full, mType, inner) => {
           pushParsedMediaBlock(mType, inner);
+          return '\n';
+        });
+
+        // Pass 2.5: Also tolerate [화면(SNS): 출처 — 제목\n...\n댓글: ...] format if model mimics old history
+        working = working.replace(/\[화면\s*\(([^)]+)\)\s*[:：\-]?\s*([\s\S]*?)\](?=\s*(?:\n|$|\[(?:속마음|SNS|신규NPC|장소|평판|알림|감정|[^\]]{1,24}\])))/gi, (full, mType, inner) => {
+          const linesIn = String(inner || '').split('\n');
+          if (linesIn[0] && linesIn[0].includes('—')) {
+            const [srcPart, ...titleParts] = linesIn[0].split('—');
+            const fixedFirst = `출처: ${srcPart.trim()}\n제목: ${titleParts.join('—').trim()}`;
+            linesIn[0] = fixedFirst;
+          }
+          pushParsedMediaBlock(mType, linesIn.join('\n'));
           return '\n';
         });
 
@@ -3717,8 +3769,11 @@
         ensureLivingWorldState(chatData, sc);
         const activeNpcTrigger = detectActiveNpcTrigger(userMsg);
         const publicSceneShift = /(카페|식당|편의점|학교|교실|복도|옥상|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔|로비|콘서트|객석|길거리|버스|지하철|술집|포차|클럽|헬스장|병원|백화점|연습실|녹음실|촬영장|주차장)/.test(userMsg || '');
+        const qCfg = chatData.qualityConfig || { pacing: 'novel', proactivity: 'balanced', creativity: 'standard', realismMode: 'balanced', antiCliche: true, pinnedFacts: [] };
+        const npcCooldown = qCfg.proactivity === 'chaotic' ? 2 : (qCfg.proactivity === 'passive' ? 6 : 3);
+        const alertCooldown = qCfg.proactivity === 'chaotic' ? 3 : (qCfg.proactivity === 'passive' ? 7 : 4);
         const turnsSinceSpontaneous = turnCount - (chatData.lastSpontaneousNpcTurn || 0);
-        const triggerSpontaneousNpc = !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= 3 || (publicSceneShift && turnsSinceSpontaneous >= 2));
+        const triggerSpontaneousNpc = !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= npcCooldown || (publicSceneShift && turnsSinceSpontaneous >= Math.max(2, npcCooldown - 1)));
         if (triggerSpontaneousNpc) chatData.lastSpontaneousNpcTurn = turnCount;
 
         const freshNpcSeed = (activeNpcTrigger || triggerSpontaneousNpc)
@@ -3726,8 +3781,27 @@
           : null;
         const bannedRepeatNpcs = (chatData.roomNpcs || []).map(n => n.name).filter(Boolean);
         const turnsSincePhoneAlert = turnCount - (chatData.lastPhoneAlertTurn || 0);
-        const triggerPhoneAlert = !(opts && opts.isContinue) && turnCount >= 3 && turnsSincePhoneAlert >= 4 && !chatData.pendingPhoneAlert;
+        const triggerPhoneAlert = !(opts && opts.isContinue) && turnCount >= 3 && turnsSincePhoneAlert >= alertCooldown && !chatData.pendingPhoneAlert;
         if (triggerPhoneAlert) chatData.lastPhoneAlertTurn = turnCount;
+
+        const recentCliches = qCfg.antiCliche ? detectRecentCliches(chatData) : [];
+        const pacingPromptMap = {
+          pingpong: `[서사 호흡 — ⚡ 핑퐁 티키타카]: 행동 지문(*별표*)은 1문장 이내로 간결하게 치고, 실제 일상 대화·메신저처럼 빠르고 찰진 구어체 대사 위주(2~3문장)로 속도감 있게 주고받아라.`,
+          novel: `[서사 호흡 — 📖 웹소설 몰입형]: 감정선·표정 지문·구어체 대사를 웹소설처럼 균형 있게(2~4문단 호흡) 밀도 있게 전개하라.`,
+          cinematic: `[서사 호흡 — 🎬 시네마틱 드라마]: 공간의 조명·소리·공기·시선 이동·주변 인물 리액션까지 한 편의 드라마 명장면처럼 풍부하고 묵직하게 연출하라.`
+        };
+        const proactivityPromptMap = {
+          passive: `[전개 주도권 — 🛡️ 내 페이스]: 사용자가 이끄는 감정선과 대화 주제를 최우선으로 존중하고, 불필요한 외부 사건 난입 없이 현재 대화에 깊이 집중하라.`,
+          balanced: `[전개 주도권 — ⚖️ 균형]: 자연스러운 티키타카 속에 적절한 질문·제안·소소한 사건을 균형 있게 섞어라.`,
+          chaotic: `[전개 주도권 — 🔥 사건 폭주]: 극도로 능동적인 연출가로서, 아티스트가 먼저 깜짝 제안을 던지거나 파파라치·멤버 급습·오해·돌발 연락 등 예측 불가한 드라마틱 전개를 적극적으로 터뜨려라!`
+        };
+        const realismPromptMap = {
+          documentary: `[현실감 톤 — 🎥 다큐 현실감]: '압도적인 피지컬', '조각 같은 외모', '영화의 한 장면' 같은 과장된 웹소설 수식어를 완전히 배제하고, 실제 한국 일상·연예계처럼 담백하고 리얼한 반응과 대사만 써라.`,
+          balanced: `[현실감 톤 — ✨ 균형]: 현실적인 한국 일상 디테일과 설레는 로맨스 텐션을 자연스럽게 조화시켜라.`,
+          kdrama: `[현실감 톤 — 💘 로맨스 드라마]: 설레는 시선 교환, 심장 뛰는 우연, 아슬아슬한 스킨십과 드라마틱한 타이밍을 과감하게 연출하라.`
+        };
+        const activeTemp = qCfg.creativity === 'stable' ? 0.78 : (qCfg.creativity === 'wild' ? 1.15 : 0.98);
+        const activeMaxTokens = qCfg.pacing === 'pingpong' ? 1024 : (qCfg.pacing === 'cinematic' ? 2400 : 1800);
 
         // Slim, high-emotion Multi-Actor World Director Prompt (NO JSON boilerplate!)
         const sysPrompt = [
@@ -3736,6 +3810,11 @@
           `[등장인물]: ${all.map(p => `${p.name}(${p.role}, 말투: ${p.speech})`).join(' / ')}`,
           char.personaDepth ? `[성격 디테일]: 성향 ${char.personaDepth.mbti}, 로맨스 스타일(${char.personaDepth.romanceStyle}), 갈등 스타일(${char.personaDepth.conflictStyle})` : '',
           STORY_TONE_PROMPTS[chatData.storyTone || 'tiki'] || STORY_TONE_PROMPTS.tiki,
+          (Array.isArray(qCfg.pinnedFacts) && qCfg.pinnedFacts.length > 0) ? `[📌 절대 기억 핀 — 어떤 상황에서도 절대 어기거나 잊지 말 것]:\n${qCfg.pinnedFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
+          pacingPromptMap[qCfg.pacing] || pacingPromptMap.novel,
+          proactivityPromptMap[qCfg.proactivity] || proactivityPromptMap.balanced,
+          realismPromptMap[qCfg.realismMode] || realismPromptMap.balanced,
+          qCfg.antiCliche ? `[🚫 AI 클리셰·반복 표현 자동 차단]: ${recentCliches.length ? `직전 턴에 이미 나온 다음 표현은 이번 턴 절대 재사용 금지 → (${recentCliches.join(', ')}). ` : ''}매 턴 똑같은 지문 패턴('피식 웃으며', '압도적인 피지컬', '조각 같은', '묘한 기류')을 반복하지 말고, 매번 신선하고 담백한 한국어 표현을 써라.` : '',
           chatData.storyBible ? `[장기 기억 요약(스토리 바이블 — 절대 잊지 말 것)]:\n${chatData.storyBible}` : '',
           chatData.memory ? `[기억해야 할 메모]: ${chatData.memory}` : '',
           (() => {
@@ -3820,7 +3899,7 @@
             }).join('\n');
             const scenePrefix = (m.structured.scene && m.structured.scene.trim()) ? `(${m.structured.scene.trim()})\n` : '';
             const mediaSummary = (Array.isArray(m.structured.mediaCards) && m.structured.mediaCards.length > 0)
-              ? '\n' + m.structured.mediaCards.map(mc => `[화면(${mc.type}): ${mc.title} — ${mc.body}]`).join('\n')
+              ? '\n' + m.structured.mediaCards.map(mc => `[미디어:${mc.type || 'SNS'}]\n제목: ${mc.title || ''}\n출처: ${mc.source || ''}\n본문: ${mc.body || ''}\n[/미디어]`).join('\n')
               : '';
             return { role: 'model', parts: [{ text: scenePrefix + fullTurns + mediaSummary }] };
           }
@@ -3850,7 +3929,7 @@
               body: JSON.stringify({
                 systemInstruction: { parts: [{ text: sysPrompt }] },
                 contents: reqContents,
-                generationConfig: { temperature: 1.0, maxOutputTokens: 2048 }
+                generationConfig: { temperature: activeTemp, maxOutputTokens: activeMaxTokens }
               })
             });
             if (res.ok) {
@@ -4682,7 +4761,7 @@
         stream.innerHTML = chatData.messages.map((m, idx) => {
           const kebabOpen = state.openKebabIdx === idx;
           const kebabDropdown = kebabOpen ? `
-            <div class="absolute right-0 top-8 z-40 w-48 rounded-2xl bg-[#1d1936] border border-white/15 shadow-2xl p-1.5 space-y-0.5 text-left">
+            <div class="absolute right-0 top-8 z-[70] w-48 rounded-2xl bg-[#1d1936] border border-white/15 shadow-2xl p-1.5 space-y-0.5 text-left">
               <button type="button" data-edit-msg="${idx}" class="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-amber-200 hover:bg-white/10">
                 <i data-lucide="pencil" class="w-3.5 h-3.5 text-amber-300"></i><span>이 대화 직접 수정</span>
               </button>
@@ -4700,7 +4779,7 @@
 
           if (m.role === 'user') {
             return `
-              <div class="flex justify-end msg-enter">
+              <div class="flex justify-end relative ${kebabOpen ? 'z-[60]' : 'z-0 msg-enter'}">
                 <div class="max-w-[85%] sm:max-w-[75%] space-y-1 relative">
                   <div class="flex items-start gap-1.5 justify-end">
                     <div class="relative">
@@ -4839,7 +4918,7 @@
             }).join('');
 
             return `
-              <article class="msg-enter space-y-3 relative">
+              <article class="space-y-3 relative ${kebabOpen ? 'z-[60]' : 'z-0 msg-enter'}">
                 <div class="flex items-center justify-between px-1">
                   <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-300">💬 ${escapeHtml(emoBadge)} · ${escapeHtml(s.scene.slice(0, 48))}${s.scene.length > 48 ? '...' : ''}</span>
                   <div class="relative shrink-0">
@@ -4907,7 +4986,7 @@
                 </details>` : '';
 
             return `
-              <article class="msg-enter rounded-2xl bg-[#181722]/95 border p-4 sm:p-5 space-y-3 shadow-2xl relative" style="border-color:${groupTheme.border}">
+              <article class="rounded-2xl bg-[#181722]/95 border p-4 sm:p-5 space-y-3 shadow-2xl relative ${kebabOpen ? 'z-[60]' : 'z-0 msg-enter'}" style="border-color:${groupTheme.border}">
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2 flex-wrap">
                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border" style="background:${groupTheme.soft}; border-color:${groupTheme.border}; color:${groupTheme.hex}">${escapeHtml(emoBadge)}</span>
@@ -4961,7 +5040,7 @@
           }
 
           return `
-            <article class="msg-enter rounded-3xl bg-[#141226]/95 border p-4 sm:p-5 space-y-3.5 shadow-2xl relative" style="border-color:${groupTheme.border}">
+            <article class="rounded-3xl bg-[#141226]/95 border p-4 sm:p-5 space-y-3.5 shadow-2xl relative ${kebabOpen ? 'z-[60]' : 'z-0 msg-enter'}" style="border-color:${groupTheme.border}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <div class="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300"><span>🎬 장면 묘사</span></div>
@@ -6475,6 +6554,78 @@
               <h4 class="text-xs font-extrabold text-emerald-300">👥 이 대화방 전용 AI 생성 NPC (${roomNpcs.length}명)</h4>
               ${roomNpcsHtml}
             </div>
+
+            <div id="qualityConfigSection" class="space-y-3.5 pt-3.5 border-t border-fuchsia-400/25">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-extrabold text-fuchsia-300">🎛️ 대화 품질 · 연출 정밀 설정</h4>
+                <span class="text-[10px] text-slate-400">이 채팅방에 즉시 반영</span>
+              </div>
+
+              ${(() => {
+                ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
+                const q = chatData.qualityConfig;
+                const pill = (group, val, label) => {
+                  const active = q[group] === val;
+                  return `<button type="button" data-qcfg-group="${group}" data-qcfg-val="${val}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors ${active ? 'bg-fuchsia-600/35 border-fuchsia-400 text-white shadow-sm' : 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/10'}">${label}</button>`;
+                };
+                const pinsHtml = (q.pinnedFacts || []).length > 0
+                  ? q.pinnedFacts.map((pf, pi) => `
+                      <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-100">
+                        <span class="truncate">📌 ${escapeHtml(pf)}</span>
+                        <button type="button" data-del-pin="${pi}" class="shrink-0 text-[10px] text-rose-300 hover:text-rose-200 font-bold">삭제</button>
+                      </div>`).join('')
+                  : `<div class="text-[11px] text-slate-400">아직 고정된 설정이 없습니다. 절대 잊지 말아야 할 설정을 추가해 보세요.</div>`;
+                return `
+                  <div class="space-y-1.5">
+                    <div class="text-[11px] font-bold text-slate-300">1. 서사 호흡 & 문체</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                      ${pill('pacing', 'pingpong', '⚡ 핑퐁 티키타카')}
+                      ${pill('pacing', 'novel', '📖 웹소설 몰입형')}
+                      ${pill('pacing', 'cinematic', '🎬 시네마틱 장문')}
+                    </div>
+                  </div>
+                  <div class="space-y-1.5">
+                    <div class="text-[11px] font-bold text-slate-300">2. 전개 주도권 (AI 능동성)</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                      ${pill('proactivity', 'passive', '🛡️ 내 페이스')}
+                      ${pill('proactivity', 'balanced', '⚖️ 균형')}
+                      ${pill('proactivity', 'chaotic', '🔥 사건 폭주')}
+                    </div>
+                  </div>
+                  <div class="space-y-1.5">
+                    <div class="text-[11px] font-bold text-slate-300">3. 현실감 톤 밸런스</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                      ${pill('realismMode', 'documentary', '🎥 다큐 현실감')}
+                      ${pill('realismMode', 'balanced', '✨ 균형')}
+                      ${pill('realismMode', 'kdrama', '💘 로맨스 드라마')}
+                    </div>
+                  </div>
+                  <div class="space-y-1.5">
+                    <div class="text-[11px] font-bold text-slate-300">4. AI 창의성 (Temperature)</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                      ${pill('creativity', 'stable', '🧊 안정 (0.78)')}
+                      ${pill('creativity', 'standard', '⚖️ 표준 (0.98)')}
+                      ${pill('creativity', 'wild', '🎲 돌발 (1.15)')}
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+                    <div>
+                      <div class="text-[11px] font-bold text-white">🚫 AI 클리셰·반복 표현 자동 차단</div>
+                      <div class="text-[10px] text-slate-400">직전 턴에 나온 '피식 웃으며', '압도적 피지컬' 등 자동 금지</div>
+                    </div>
+                    <button type="button" id="toggleAntiClicheBtn" class="px-3 py-1 rounded-full text-[11px] font-extrabold border transition-colors ${q.antiCliche ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-400'}">${q.antiCliche ? 'ON' : 'OFF'}</button>
+                  </div>
+                  <div class="space-y-2 p-3 rounded-2xl bg-[#0e0b1d] border border-amber-400/25">
+                    <div class="text-[11px] font-extrabold text-amber-300">📌 절대 기억 핀 (${(q.pinnedFacts || []).length}/6)</div>
+                    <div class="flex gap-1.5">
+                      <input type="text" id="newPinFactInput" maxlength="80" placeholder="예: 나는 성수고 3학년 수시 합격생 / 카리나와 비밀 관계" class="flex-1 px-3 py-1.5 rounded-xl bg-[#16132b] border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                      <button type="button" id="addPinFactBtn" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-xs font-bold text-amber-200">고정</button>
+                    </div>
+                    <div class="space-y-1.5">${pinsHtml}</div>
+                  </div>
+                `;
+              })()}
+            </div>
           `;
         }
 
@@ -6533,6 +6684,56 @@
             openCodexModal();
             return;
           }
+          const qBtn = e.target.closest('[data-qcfg-group]');
+          if (qBtn) {
+            const chatData = ensureChat(state.activeCharId);
+            ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
+            chatData.qualityConfig[qBtn.dataset.qcfgGroup] = qBtn.dataset.qcfgVal;
+            saveState(); renderRelationModal();
+            showToast('🎛️ 대화 품질 설정이 즉시 반영되었습니다!');
+            return;
+          }
+          if (e.target.closest('#toggleAntiClicheBtn')) {
+            const chatData = ensureChat(state.activeCharId);
+            ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
+            chatData.qualityConfig.antiCliche = !chatData.qualityConfig.antiCliche;
+            saveState(); renderRelationModal();
+            showToast(`🚫 AI 클리셰 자동 차단: ${chatData.qualityConfig.antiCliche ? 'ON' : 'OFF'}`);
+            return;
+          }
+          if (e.target.closest('#addPinFactBtn')) {
+            const inp = document.getElementById('newPinFactInput');
+            const val = (inp ? inp.value : '').trim();
+            if (!val) return;
+            const chatData = ensureChat(state.activeCharId);
+            ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
+            if (chatData.qualityConfig.pinnedFacts.length >= 6) {
+              showToast('절대 기억 핀은 최대 6개까지 고정할 수 있습니다.');
+              return;
+            }
+            chatData.qualityConfig.pinnedFacts.push(val);
+            saveState(); renderRelationModal();
+            showToast('📌 절대 기억 핀에 고정되었습니다!');
+            return;
+          }
+          const delPinBtn = e.target.closest('[data-del-pin]');
+          if (delPinBtn) {
+            const chatData = ensureChat(state.activeCharId);
+            ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
+            chatData.qualityConfig.pinnedFacts.splice(Number(delPinBtn.dataset.delPin), 1);
+            saveState(); renderRelationModal();
+            return;
+          }
+        });
+
+        document.getElementById('openQualityPanelBtn').addEventListener('click', () => {
+          renderRelationModal();
+          relationModal.classList.remove('hidden');
+          lucide.createIcons();
+          setTimeout(() => {
+            const sec = document.getElementById('qualityConfigSection');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 60);
         });
 
         // Direct Message Edit Modal
