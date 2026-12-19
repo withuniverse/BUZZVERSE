@@ -1606,6 +1606,10 @@
         return state.characters.find(c => c.id === id) || state.characters[0];
       }
 
+      function getActiveChar() {
+        return state.activeCharId ? getCharById(state.activeCharId) : null;
+      }
+
       const GROUP_THEME_ACCENTS = {
         aespa: { hex: '#38bdf8', soft: 'rgba(56,189,248,0.16)', border: 'rgba(56,189,248,0.38)' },
         ive: { hex: '#f472b6', soft: 'rgba(244,114,182,0.16)', border: 'rgba(244,114,182,0.38)' },
@@ -3544,6 +3548,69 @@
         }).join('');
       }
 
+      function buildFallbackLiveReactions(char, chatData, nowTime) {
+        const uName = (state.userProfile && state.userProfile.name) || '운철';
+        const place = (chatData.worldClock && chatData.worldClock.place) || '서울';
+        const grpSlug = String(char.groupId || char.groupEn || char.groupName || 'official').toLowerCase().replace(/[^a-z0-9]/g, '') || 'official';
+        const lastMsg = (chatData.messages || []).slice().reverse().find(m => m.role === 'user' || (m.structured && m.structured.dialogues));
+        let snippet = '';
+        if (lastMsg) {
+          if (lastMsg.role === 'user') snippet = String(lastMsg.text || '').replace(/\*/g, '').slice(0, 26);
+          else if (lastMsg.structured && lastMsg.structured.dialogues && lastMsg.structured.dialogues[0]) {
+            snippet = String(lastMsg.structured.dialogues[0].text || '').slice(0, 26);
+          }
+        }
+        const topicHint = snippet ? `("${snippet}...") ` : '';
+        return [
+          { platform: '인스타공식', handle: `@${grpSlug}_official`, title: '공식 안내', body: `${char.name} 관련 ${place} 현장 이슈에 보내주시는 관심에 감사드립니다. 아티스트 보호 및 정확한 사실 전달을 위해 추후 공식 채널로 안내드리겠습니다.`, comments: [], likes: '5.4만', time: nowTime, isOfficial: true },
+          { platform: '트위터', handle: '@kpop_realtime_kr', title: '', body: `방금 ${place} 쪽에서 ${char.name}랑 ${uName} ${topicHint}떴다는데 실검 1위 올라가는 속도 미쳤네 ㄷㄷ`, comments: [], likes: '6.8천', time: nowTime, isOfficial: false },
+          { platform: '인스타', handle: '@seoul_celeb_daily', title: '', body: `지금 스토리랑 릴스 알고리즘 온통 ${char.name} 얘기뿐임... 현장 목격 사진 보니까 분위기 진짜 영화 그 자체`, comments: [], likes: '3.9천', time: nowTime, isOfficial: false },
+          { platform: '스레드', handle: '@scene_insider_kr', title: '', body: `방금 근처에 있었는데 사람들 다 폰 꺼내서 난리 났더라. 공식 계정 글까지 올라온 거 보면 오늘 밤 계속 터질 듯`, comments: [], likes: '2.4천', time: nowTime, isOfficial: false },
+          { platform: '유튜브', handle: '@케이팝긴급속보TV', title: `[긴급] ${place} ${char.name} 이슈 1분 총정리`, body: `영상 올라온 지 3분 만에 댓글 1천 개 돌파! 팬덤 반응이랑 소속사 공식 입장까지 한 번에 정리했습니다.`, comments: [], likes: '1.5만', time: nowTime, isOfficial: false }
+        ];
+      }
+
+      function parseLiveReactionLines(rawText, nowTime) {
+        const parsed = [];
+        String(rawText || '').split('\n').forEach(line => {
+          const clean = line.trim().replace(/^[-*•\d.)]+\s*/, '').replace(/^`+|`+$/g, '');
+          if (!clean.includes('|')) return;
+          const parts = clean.split('|').map(x => x.trim());
+          if (parts.length < 3) return;
+          const plat = parts[0].replace(/^\[|\]$/g, '').trim() || '트위터';
+          const handle = parts[1] || '@익명';
+          let title = '', body = '', likes = '실시간';
+          if (parts.length >= 5) {
+            title = parts[2] || '';
+            body = parts[3] || '';
+            likes = parts[4] || '실시간';
+          } else if (parts.length === 4) {
+            if (/^[\d.,]+[만천kKmM+]?$/.test(parts[3]) || /실시간|공식/.test(parts[3])) {
+              body = parts[2] || '';
+              likes = parts[3] || '실시간';
+            } else {
+              title = parts[2] || '';
+              body = parts[3] || '';
+            }
+          } else {
+            body = parts[2] || '';
+          }
+          if (!body) return;
+          const v = getPlatformVisual(plat, handle, title);
+          parsed.push({
+            platform: plat,
+            handle,
+            title,
+            body,
+            comments: [],
+            likes,
+            time: nowTime,
+            isOfficial: v.isOfficial
+          });
+        });
+        return parsed;
+      }
+
       async function generateLiveReactionBurst() {
         const btn = document.getElementById('refreshLiveReactionsBtn');
         if (!state.activeCharId || !btn || btn.disabled) return;
@@ -3563,12 +3630,7 @@
 
           let parsed = [];
           if (!key) {
-            parsed = [
-              { platform: '인스타공식', handle: `@${(char.group || 'official').toLowerCase().replace(/[^a-z0-9]/g, '')}_official`, title: '공식 안내', body: `${char.name} 관련 실시간 목격담 및 이슈에 많은 관심 감사드립니다. 추후 공식 채널을 통해 안내드리겠습니다.`, comments: [], likes: '4.8만', time: nowTime, isOfficial: true },
-              { platform: '트위터', handle: '@kpop_realtime_kr', title: '', body: `방금 ${place} 쪽에서 ${char.name}랑 ${uName} 같이 있는 거 떴다는데 실검 1위 올라가는 속도 미쳤네 ㄷㄷ`, comments: [], likes: '6.2천', time: nowTime, isOfficial: false },
-              { platform: '스레드', handle: '@seoul_scene_log', title: '', body: `현장 분위기 방금 전해 들었는데 진짜 드라마 촬영장인 줄 알았다고 함... 공식 입장 더 나올 듯?`, comments: [], likes: '2.1천', time: nowTime, isOfficial: false },
-              { platform: '유튜브', handle: '@케이팝긴급속보TV', title: `[긴급] ${place} 목격담 1분 총정리`, body: `올라온 지 5분 만에 댓글창 난리 났습니다. 팬들 반응이랑 소속사 대응까지 한 번에 정리해 드립니다.`, comments: [], likes: '1.3만', time: nowTime, isOfficial: false }
-            ];
+            parsed = buildFallbackLiveReactions(char, chatData, nowTime);
           } else {
             const recentContext = (chatData.messages || []).slice(-6).map(m => {
               if (m.role === 'user') return `사용자: ${m.text}`;
@@ -3583,70 +3645,67 @@
               `등장인물: ${char.name} · 현재 장소: ${place} · 주인공: ${uName}`,
               recentContext || '(방금 막 대화가 시작된 상황)',
               ``,
-              `위 상황에 대한 실시간 멀티 SNS 반응 5개를 아래 형식으로 정확히 5줄만 출력하라 (JSON 금지, 설명 금지):`,
-              `- 반드시 1개는 소속사/아티스트/기관 공식 계정 게시물 (예: [인스타공식] 또는 [트위터공식], 핸들은 @SMTOWNGLOBAL, @ygent_official, @aespa_official, @IVEstarship 등 상황에 맞는 공식 계정)`,
-              `- 나머지 4개는 서로 다른 플랫폼([트위터], [인스타], [스레드], [유튜브])의 생생한 대중/팬 실시간 반응`,
+              `위 상황에 대한 실시간 멀티 SNS 반응 5개를 아래 형식으로 정확히 5줄만 출력하라 (JSON 금지, 서론/설명 금지):`,
+              `- 1번째 줄은 반드시 소속사/아티스트/기관 공식 계정 게시물 (예: [인스타공식] 또는 [트위터공식], 핸들은 @SMTOWNGLOBAL, @ygent_official, @aespa_official, @IVEstarship 등 상황에 맞는 공식 계정)`,
+              `- 2~5번째 줄은 서로 다른 플랫폼([트위터], [인스타], [스레드], [유튜브])의 생생한 대중/팬 실시간 반응`,
               `형식: [플랫폼] | @계정핸들 | 한줄제목(없으면 빈칸) | 리얼한 반응 본문(1~2문장) | 좋아요수(예: 1.4만)`
             ].join('\n');
 
-            const modelId = state.geminiModel || 'gemini-2.5-flash';
-            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: '너는 K-POP 세계관 실시간 여론·SNS 피드 생성기다. 요청한 파이프(|) 구분 5줄 형식만 출력하라.' }] },
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.95, maxOutputTokens: 900 }
-              })
-            });
-            const data = await res.json();
-            const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-            String(raw).split('\n').forEach(line => {
-              const clean = line.trim().replace(/^[-*•\d.]+\s*/, '');
-              if (!clean.includes('|')) return;
-              const parts = clean.split('|').map(x => x.trim());
-              if (parts.length < 4) return;
-              const plat = parts[0].replace(/^\[|\]$/g, '').trim() || '트위터';
-              const handle = parts[1] || '@익명';
-              const title = parts[2] || '';
-              const body = parts[3] || '';
-              const likes = parts[4] || '실시간';
-              if (!body) return;
-              const v = getPlatformVisual(plat, handle, title);
-              parsed.push({
-                platform: plat,
-                handle,
-                title,
-                body,
-                comments: [],
-                likes,
-                time: nowTime,
-                isOfficial: v.isOfficial
-              });
-            });
+            const modelCandidates = [state.geminiModel || 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash']
+              .filter((v, i, a) => v && a.indexOf(v) === i);
+
+            let raw = '';
+            for (const modelId of modelCandidates) {
+              try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: '너는 K-POP 세계관 실시간 여론·SNS 피드 생성기다. 요청한 파이프(|) 구분 5줄 형식만 출력하라.' }] },
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    generationConfig: { temperature: 0.95, maxOutputTokens: 900 }
+                  })
+                });
+                if (!res.ok) continue;
+                const data = await res.json();
+                const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
+                if (txt.trim()) {
+                  raw = txt;
+                  break;
+                }
+              } catch (innerErr) {
+                console.warn('Live reaction model fallback:', modelId, innerErr);
+              }
+            }
+
+            parsed = parseLiveReactionLines(raw, nowTime);
+            if (parsed.length === 0) {
+              parsed = buildFallbackLiveReactions(char, chatData, nowTime);
+            }
           }
 
           if (!Array.isArray(chatData.liveReactions)) chatData.liveReactions = [];
-          if (parsed.length > 0) {
-            chatData.liveReactions = [...parsed, ...chatData.liveReactions].slice(0, 60);
-            saveState();
-            renderLiveReactionRail(char, chatData);
-            const stack = document.getElementById('liveReactionStack');
-            if (stack) stack.scrollTop = 0;
-            showToast(`실시간 반응 ${parsed.length}건이 피드에 쌓였습니다!`);
-          } else {
-            showToast('반응 형식을 불러오지 못했습니다. 다시 눌러주세요.');
-          }
+          chatData.liveReactions = [...parsed, ...chatData.liveReactions].slice(0, 60);
+          saveState();
+          renderLiveReactionRail(char, chatData);
+          const stack = document.getElementById('liveReactionStack');
+          if (stack) stack.scrollTop = 0;
+          showToast(`실시간 반응 ${parsed.length}건이 피드에 쌓였습니다!`);
         } catch (err) {
           console.error('generateLiveReactionBurst error:', err);
-          showToast('실시간 반응 불러오기 중 오류가 발생했습니다.');
+          const fallback = buildFallbackLiveReactions(char, chatData, nowTime);
+          if (!Array.isArray(chatData.liveReactions)) chatData.liveReactions = [];
+          chatData.liveReactions = [...fallback, ...chatData.liveReactions].slice(0, 60);
+          saveState();
+          renderLiveReactionRail(char, chatData);
+          showToast('기본 실시간 반응 5건을 피드에 불러왔습니다.');
         } finally {
           btn.disabled = false;
           btn.textContent = origText;
         }
       }
 
-      function renderLiveWorldHud(char, chatData) {
+            function renderLiveWorldHud(char, chatData) {
         const inner = document.getElementById('liveWorldHudInner');
         const alertWrap = document.getElementById('livePhoneAlertBanner');
         const alertInner = document.getElementById('livePhoneAlertInner');
@@ -4698,8 +4757,8 @@
         const HERO_SLIDES = [
           { charId: 'aespa_karina', scId: 'backstage_encore', groupId: 'aespa', badge: '🔥 BEST 1위 · 에스파', title: '카리나와 콘서트 백스테이지', sub: '무대 직후 심장이 뛰는 1:1 비밀 대화', img: './assets/opt_grp_aespa.jpg', emoji: '💙' },
           { charId: 'ive_wonyoung', scId: 'hanriver_walk', groupId: 'ive', badge: '✨ 인기 급상승 · 아이브', title: '장원영의 럭키비키 데이트', sub: '야경 아래 단둘이 걷는 비밀 산책', img: './assets/opt_grp_ive.jpg', emoji: '🐰' },
-          { charId: 'blackpink_jennie', scId: 'real_stadium_encore', groupId: 'blackpink', badge: '👑 글로벌 아이콘 · 블랙핑크', title: '제니와의 시크릿 애프터파티', sub: '월드투어 피날레 후 스포트라이트 밖 이야기', img: './assets/opt_grp_blackpink.jpg', emoji: '🖤' },
-          { charId: 'newjeans_minji', scId: 'school_desk', groupId: 'newjeans', badge: '🎧 청춘 감성 · 뉴진스', title: '민지와 비 오는 날 교실', sub: '방과 후 아무도 없는 교실에서 시작된 설렘', img: './assets/opt_grp_newjeans.jpg', emoji: '🐻' }
+          { charId: 'bp_jennie', scId: 'real_stadium_encore', groupId: 'blackpink', badge: '👑 글로벌 아이콘 · 블랙핑크', title: '제니와의 시크릿 애프터파티', sub: '월드투어 피날레 후 스포트라이트 밖 이야기', img: './assets/opt_grp_blackpink.jpg', emoji: '🖤' },
+          { charId: 'nj_minji', scId: 'school_desk', groupId: 'newjeans', badge: '🎧 청춘 감성 · 뉴진스', title: '민지와 비 오는 날 교실', sub: '방과 후 아무도 없는 교실에서 시작된 설렘', img: './assets/opt_grp_newjeans.jpg', emoji: '🐻' }
         ];
         window._HERO_SLIDES = HERO_SLIDES;
         const slideIdx = ((state.heroSlide || 0) % HERO_SLIDES.length + HERO_SLIDES.length) % HERO_SLIDES.length;
@@ -6052,8 +6111,11 @@
             const btn = e.target.closest('[data-quick-start]');
             if (!btn) return;
             const [cid, scId] = btn.dataset.quickStart.split('|');
-            const char = getCharById(cid);
-            if (!char) return;
+            const char = state.characters.find(c => c.id === cid);
+            if (!char) {
+              showToast('해당 캐릭터를 찾을 수 없습니다.');
+              return;
+            }
             if (state.chats[char.id] && state.chats[char.id].messages && state.chats[char.id].messages.length > 1) {
               archiveCurrentChat(char.id, '추천 스토리 시작 보관');
             }
@@ -6061,15 +6123,17 @@
             const targetSc = getScenario(scId);
             state.chats[char.id] = {
               messages: [], affinity: prev.affinity || 10, memory: prev.memory || '',
-              scenarioId: targetSc.id, guestIds: prev.guestIds || [],
+              scenarioId: targetSc.id, guestIds: [],
               userAge: prev.userAge || '', userAppearance: prev.userAppearance || '',
-              userJob: prev.userJob || '', debutTeam: prev.debutTeam || null,
+              userJob: prev.userJob || '', userJobText: prev.userJobText || '',
+              userAgency: prev.userAgency || '', debutTeam: prev.debutTeam || null,
+              roomNpcs: [], liveReactions: [],
               contextLog: [], updatedAt: Date.now()
             };
             ensureChat(char.id);
             saveState();
             openChat(char.id);
-            showToast(`✨ ${targetSc.label} 스토리로 입장했습니다!`);
+            showToast(`✨ ${char.name} · ${targetSc.label} 스토리로 입장했습니다!`);
           });
         });
 
