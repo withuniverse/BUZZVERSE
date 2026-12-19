@@ -70,11 +70,6 @@
     }
     .msg-enter { animation: fadeSlideUp 0.24s ease-out forwards; }
   </style>
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#0d0b1a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="BuzzVerse" />
 </head>
 <body class="h-screen overflow-hidden bg-[#0a0913] text-[#f4f3ff] selection:bg-violet-500/40">
 
@@ -456,8 +451,15 @@
               </div>
             </div>
 
-            <!-- Single Unified Top-Right Menu Button -->
-            <div class="relative shrink-0">
+            <!-- Top-Right Action Cluster: Live Reaction Toggle + Menu Button -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button type="button" id="headerLiveReactionBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-xs font-bold text-emerald-100 transition-colors" title="실시간 대중·공식계정 반응 피드 열기/닫기">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                <span class="hidden sm:inline">실시간 반응</span>
+                <span class="sm:hidden">반응</span>
+                <span id="headerLiveReactionBadge" class="px-1.5 py-0.2 rounded-full bg-emerald-400/20 text-[10px] font-extrabold text-emerald-200">0</span>
+              </button>
+              <div class="relative shrink-0">
               <button type="button" id="chatMenuToggleBtn" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/8 hover:bg-white/15 border border-white/12 text-xs font-bold text-white transition-colors" aria-label="채팅방 메뉴">
                 <i data-lucide="menu" class="w-4 h-4 text-violet-300"></i>
                 <span>메뉴</span>
@@ -549,6 +551,7 @@
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </header>
 
@@ -562,8 +565,35 @@
           <div id="livePhoneAlertInner" class="max-w-4xl mx-auto"></div>
         </div>
 
-        <!-- Chat Messages Stream -->
-        <div id="chatMessages" class="relative z-10 flex-1 overflow-y-auto px-3 sm:px-6 py-5 space-y-5 max-w-4xl w-full mx-auto"></div>
+        <!-- Chat Messages Stream + Right-Side Live Reaction Rail -->
+        <div id="chatWorkspaceBody" class="relative z-10 flex-1 min-h-0 flex overflow-hidden w-full">
+          <div class="flex-1 min-w-0 h-full flex justify-center overflow-hidden">
+            <div id="chatMessages" class="h-full w-full max-w-4xl overflow-y-auto px-3 sm:px-6 py-5 space-y-5"></div>
+          </div>
+          <div id="liveReactionBackdrop" class="hidden fixed inset-0 z-[80] bg-black/55 backdrop-blur-[2px] transition-opacity"></div>
+          <aside id="liveReactionRail" class="hidden xl:flex flex-col w-80 xl:w-[360px] shrink-0 h-full min-h-0 bg-transparent border-l border-white/10 backdrop-blur-[2px] transition-all">
+            <div class="px-3.5 py-2.5 border-b border-white/10 bg-transparent flex items-center justify-between gap-2 shrink-0">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                <span class="text-xs font-extrabold text-white tracking-tight truncate">실시간 반응 피드</span>
+                <span id="liveReactionCount" class="px-1.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-sky-200">0</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" id="refreshLiveReactionsBtn" class="px-2 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-[10px] font-bold text-sky-100 transition-colors" title="현재 이슈에 대한 실시간 SNS·공식계정 반응 새로 불러오기">✨ 반응 갱신</button>
+                <button type="button" id="closeLiveReactionRailBtn" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-slate-200 transition-colors" title="실시간 반응 패널 닫기" aria-label="실시간 반응 패널 닫기">✕</button>
+              </div>
+            </div>
+            <div id="liveReactionFilterBar" class="px-3 py-2 border-b border-white/10 bg-transparent flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+              <button type="button" data-reaction-filter="all" class="reaction-filter-btn shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/25 transition-colors">전체</button>
+              <button type="button" data-reaction-filter="official" class="reaction-filter-btn shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-transparent text-indigo-200 border border-indigo-400/35 hover:bg-indigo-500/20 transition-colors">✓ 공식계정</button>
+              <button type="button" data-reaction-filter="twitter" class="reaction-filter-btn shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-transparent text-sky-200 border border-sky-400/35 hover:bg-sky-500/20 transition-colors">X</button>
+              <button type="button" data-reaction-filter="instagram" class="reaction-filter-btn shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-transparent text-pink-200 border border-pink-400/35 hover:bg-pink-500/20 transition-colors">인스타</button>
+              <button type="button" data-reaction-filter="threads" class="reaction-filter-btn shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-transparent text-zinc-200 border border-zinc-400/35 hover:bg-zinc-500/20 transition-colors">스레드</button>
+              <button type="button" data-reaction-filter="youtube" class="reaction-filter-btn shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-transparent text-red-200 border border-red-400/35 hover:bg-red-500/20 transition-colors">유튜브</button>
+            </div>
+            <div id="liveReactionStack" class="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-2.5 bg-transparent"></div>
+          </aside>
+        </div>
 
         <!-- Quick Reply Suggestions + Input Dock -->
         <div class="relative z-20 glass border-t border-white/10 px-3 sm:px-5 pt-2.5 pb-3 shrink-0">
@@ -583,6 +613,7 @@
               </div>
               <button type="button" id="compressMemoryBtn" class="shrink-0 px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/30 border border-sky-400/30 text-[11px] font-semibold text-sky-200 transition-colors" title="지금까지 대화의 핵심 사건·약속을 장기 기억으로 압축 저장">🧠 기억 압축</button>
               <button type="button" id="openQualityPanelBtn" class="shrink-0 px-2.5 py-1 rounded-full bg-fuchsia-500/15 hover:bg-fuchsia-500/30 border border-fuchsia-400/35 text-[11px] font-bold text-fuchsia-200 transition-colors" title="클리셰 차단·문체 호흡·절대 기억 핀·전개 주도권·창의성 설정">🎛️ 대화 품질</button>
+              <button type="button" id="toggleLiveReactionBtn" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 transition-colors" title="우측 실시간 대중·공식계정 반응 피드 열기/닫기">📡 실시간 반응</button>
               <div id="quickReplies" class="flex items-center gap-1.5"></div>
             </div>
 
@@ -2171,6 +2202,7 @@
         if (!/[a-zA-Z]{2,}/.test(raw)) return { text: raw, converted: false };
         let convertedAny = false;
         const result = raw.replace(/([@#]?)([a-zA-Z]{2,})/g, (full, prefix, word) => {
+          if (/^[A-Z]{2,8}$/.test(word)) return full;
           const ko = convertEngWordToKo(word);
           if (ko) {
             convertedAny = true;
@@ -3213,6 +3245,407 @@
         }
       }
 
+      // ========== Platform SVG Logos, Official Account Detection & Right-Side Live Reaction Rail ==========
+      const PLATFORM_SVGS = {
+        twitter: '<svg viewBox="0 0 24 24" class="w-full h-full fill-current" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+        instagram: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>',
+        threads: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12a7 7 0 1 0-3.2 5.9"/><path d="M15.5 11.5c0-2.2-1.5-3.5-3.6-3.5-2.3 0-3.9 1.6-3.9 4s1.6 4 4 4c2.4 0 4.2-1.4 4.4-4.2.1-1.8-.8-3.3-2.6-3.7"/><path d="M15.5 11.5c0 1.9 1 3 2.3 3 1.4 0 2.2-1.1 2.2-2.7"/></svg>',
+        youtube: '<svg viewBox="0 0 24 24" class="w-full h-full fill-current" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
+        weverse: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 12 4-8 4 8 4-12"/></svg>',
+        official_statement: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>',
+        news: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>',
+        community: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+        message: '<svg viewBox="0 0 24 24" class="w-full h-full" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>'
+      };
+
+      function isOfficialHandleOrSource(typeOrHandle, sourceStr) {
+        const combined = `${typeOrHandle || ''} ${sourceStr || ''}`;
+        return /공식|official|smtown|yg_?ent|jyp|hybe|starship|ador|cube|bighit|pledis|source_?music|belift|aespa_?official|ive_?starship|newjeans_?ador|blackpink|소속사|엔터테인먼트|엔터\s*공식|기업\s*공식|기관\s*공식|✓/i.test(combined);
+      }
+
+      function parseSnsPlatformAndHandle(handleStr, badgeStr, textStr) {
+        let h = String(handleStr || '@익명').trim();
+        let t = String(textStr || '').trim();
+        let platform = String(badgeStr || '').trim();
+        const mTag = h.match(/^\[(트위터공식|인스타공식|스레드공식|유튜브공식|위버스공식|트위터|인스타|인스타그램|스레드|유튜브|위버스|X|Instagram|Threads|YouTube|공식)\]\s*(.*)$/i);
+        if (mTag) {
+          platform = mTag[1];
+          h = mTag[2].trim() || '@익명';
+        } else {
+          const tTag = t.match(/^\[(트위터공식|인스타공식|스레드공식|유튜브공식|위버스공식|트위터|인스타|인스타그램|스레드|유튜브|위버스|X|Instagram|Threads|YouTube|공식)\]\s*(.*)$/i);
+          if (tTag) {
+            platform = tTag[1];
+            t = tTag[2].trim();
+          }
+        }
+        if (!platform || platform === '실시간') {
+          if (/유튜브|쇼츠|구독|채널/i.test(h + ' ' + t)) platform = '유튜브';
+          else if (/인스타|릴스|스토리|디엠/i.test(h + ' ' + t)) platform = '인스타';
+          else if (/스레드|threads/i.test(h + ' ' + t)) platform = '스레드';
+          else if (/위버스|weverse/i.test(h + ' ' + t)) platform = '위버스';
+          else platform = '트위터';
+        }
+        return { platform, handle: h, text: t };
+      }
+
+      function getPlatformVisual(typeStr, sourceStr, titleStr) {
+        const t = String(typeStr || '기사').trim();
+        const s = String(sourceStr || '').trim();
+        const ttl = String(titleStr || '').trim();
+        const hasOfficialTag = isOfficialHandleOrSource(t, s) || /공식\s*계정|공식\s*입장|공식\s*성명/i.test(ttl);
+
+        let key = 'news';
+        let label = t || '언론 보도';
+        let shortLabel = '뉴스';
+        let stageTag = '언론 보도';
+        let badgeCls = 'bg-rose-500/20 text-rose-200 border-rose-400/45';
+        let cardCls = 'border-rose-400/40 bg-rose-500/[0.06] border-l-[3px] border-l-rose-400/80';
+        let bodyWrapCls = '';
+
+        if (/인스타|instagram|\big\b/i.test(t)) {
+          key = 'instagram';
+          label = 'Instagram';
+          shortLabel = '인스타';
+          stageTag = hasOfficialTag ? 'OFFICIAL POST' : '인스타그램';
+          badgeCls = 'bg-gradient-to-r from-pink-500/25 via-fuchsia-500/25 to-amber-500/25 text-pink-100 border-pink-400/55';
+          cardCls = 'border-pink-400/45 bg-pink-500/[0.07] border-l-[3px] border-l-pink-400';
+        } else if (/스레드|threads/i.test(t)) {
+          key = 'threads';
+          label = 'Threads';
+          shortLabel = '스레드';
+          stageTag = hasOfficialTag ? 'OFFICIAL THREAD' : '스레드 실시간';
+          badgeCls = 'bg-zinc-200/15 text-zinc-100 border-zinc-300/50';
+          cardCls = 'border-zinc-300/35 bg-zinc-200/[0.05] border-l-[3px] border-l-zinc-200/85';
+        } else if (/유튜브|youtube|영상|쇼츠/i.test(t)) {
+          key = 'youtube';
+          label = 'YouTube';
+          shortLabel = '유튜브';
+          stageTag = hasOfficialTag ? 'OFFICIAL CHANNEL' : '유튜브 반응';
+          badgeCls = 'bg-red-500/25 text-red-100 border-red-400/55';
+          cardCls = 'border-red-500/45 bg-red-500/[0.07] border-l-[3px] border-l-red-500';
+        } else if (/위버스|weverse/i.test(t)) {
+          key = 'weverse';
+          label = 'Weverse';
+          shortLabel = '위버스';
+          stageTag = hasOfficialTag ? 'ARTIST / OFFICIAL' : '위버스 실시간';
+          badgeCls = 'bg-teal-500/25 text-teal-100 border-teal-400/55';
+          cardCls = 'border-teal-400/45 bg-teal-500/[0.07] border-l-[3px] border-l-teal-400';
+        } else if (/트위터|twitter|^x$|sns/i.test(t)) {
+          key = 'twitter';
+          label = 'X (트위터)';
+          shortLabel = 'X';
+          stageTag = hasOfficialTag ? 'OFFICIAL X' : '실시간 트렌드';
+          badgeCls = 'bg-sky-500/25 text-sky-100 border-sky-400/55';
+          cardCls = 'border-sky-400/45 bg-sky-500/[0.07] border-l-[3px] border-l-sky-400';
+        } else if (/입장|성명|보도자료|소속사|기업|기관|발표|공식/i.test(t)) {
+          key = 'official_statement';
+          label = '공식 입장문';
+          shortLabel = '공식입장';
+          stageTag = 'OFFICIAL STATEMENT';
+          badgeCls = 'bg-indigo-500/25 text-indigo-100 border-indigo-400/60';
+          cardCls = 'border-indigo-400/55 bg-indigo-500/[0.09] border-l-[3px] border-l-indigo-400 shadow-[0_0_18px_rgba(99,102,241,0.14)]';
+          bodyWrapCls = 'pl-3 border-l-2 border-indigo-400/60 text-indigo-50/95';
+        } else if (/카페|커뮤니티|더쿠|에펨|디시/i.test(t)) {
+          key = 'community';
+          label = t;
+          shortLabel = '커뮤니티';
+          stageTag = '커뮤니티 반응';
+          badgeCls = 'bg-emerald-500/20 text-emerald-100 border-emerald-400/45';
+          cardCls = 'border-emerald-400/40 bg-emerald-500/[0.06] border-l-[3px] border-l-emerald-400';
+        } else if (/문자|카톡|디엠|dm/i.test(t)) {
+          key = 'message';
+          label = t;
+          shortLabel = '메시지';
+          stageTag = '메시지';
+          badgeCls = 'bg-amber-500/20 text-amber-100 border-amber-400/45';
+          cardCls = 'border-amber-400/40 bg-amber-500/[0.06] border-l-[3px] border-l-amber-400';
+        }
+
+        const isOfficial = key === 'official_statement' || hasOfficialTag;
+        if (isOfficial && key !== 'official_statement') {
+          cardCls += ' ring-1 ring-sky-300/35 shadow-[0_0_16px_rgba(56,189,248,0.12)]';
+        }
+        const officialBadgeHtml = isOfficial
+          ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-sky-500/25 border border-sky-300/60 text-[9.5px] font-extrabold text-sky-100">✓ 공식 계정</span>'
+          : '';
+
+        return {
+          key,
+          label,
+          shortLabel,
+          stageTag,
+          isOfficial,
+          svg: PLATFORM_SVGS[key] || PLATFORM_SVGS.news,
+          badgeCls,
+          cardCls,
+          bodyWrapCls,
+          officialBadgeHtml
+        };
+      }
+
+      state.liveReactionFilter = 'all';
+      state.liveReactionOpen = window.innerWidth >= 1280;
+      state._lastWideDesktop = window.innerWidth >= 1280;
+
+      function collectLiveReactions(chatData) {
+        const items = [];
+        const seen = new Set();
+        const pushUnique = (item) => {
+          const sig = `${item.platform}|${item.handle}|${(item.title || '').slice(0, 28)}|${(item.body || '').slice(0, 32)}`;
+          if (seen.has(sig)) return;
+          seen.add(sig);
+          items.push(item);
+        };
+
+        if (Array.isArray(chatData.liveReactions)) {
+          chatData.liveReactions.forEach(r => pushUnique(r));
+        }
+
+        const msgs = Array.isArray(chatData.messages) ? chatData.messages : [];
+        for (let i = msgs.length - 1; i >= 0; i--) {
+          const m = msgs[i];
+          if (!m || m.role !== 'model' || !m.structured) continue;
+          const timeLabel = m.time || '방금 전';
+          const s = m.structured;
+          if (Array.isArray(s.mediaCards)) {
+            [...s.mediaCards].reverse().forEach(mc => {
+              const v = getPlatformVisual(mc.type || '기사', mc.source || '', mc.title || '');
+              pushUnique({
+                platform: mc.type || '기사',
+                handle: mc.source || v.label,
+                title: mc.title || '',
+                body: mc.body || '',
+                comments: Array.isArray(mc.comments) ? mc.comments.slice(0, 2) : [],
+                likes: mc.likes || (v.isOfficial ? '공식 발표' : '실시간'),
+                time: timeLabel,
+                isOfficial: v.isOfficial
+              });
+            });
+          }
+          const snsList = normalizeSnsItems(s.sns);
+          if (snsList && snsList.length) {
+            [...snsList].reverse().forEach(c => {
+              const parsed = parseSnsPlatformAndHandle(c.handle, c.badge, c.text);
+              const pv = getPlatformVisual(parsed.platform, parsed.handle + ' ' + (c.badge || ''), parsed.text);
+              pushUnique({
+                platform: parsed.platform,
+                handle: parsed.handle,
+                title: '',
+                body: parsed.text,
+                comments: [],
+                likes: c.likes || '999+',
+                time: timeLabel,
+                isOfficial: pv.isOfficial
+              });
+            });
+          }
+        }
+        return items;
+      }
+
+      function syncLiveReactionRailVisibility() {
+        const rail = document.getElementById('liveReactionRail');
+        const backdrop = document.getElementById('liveReactionBackdrop');
+        const toggleBtn = document.getElementById('toggleLiveReactionBtn');
+        const headerBtn = document.getElementById('headerLiveReactionBtn');
+        if (!rail) return;
+        const isWideDesktop = window.innerWidth >= 1280;
+        const drawerClasses = ['fixed', 'inset-y-0', 'right-0', 'z-[90]', 'w-[88vw]', 'max-w-sm', 'bg-[#0d0a1f]/92', 'backdrop-blur-xl', 'shadow-2xl', 'border-l', 'border-white/15'];
+        if (state.liveReactionOpen) {
+          rail.classList.remove('hidden', 'xl:flex');
+          rail.classList.add('flex');
+          if (isWideDesktop) {
+            rail.classList.remove(...drawerClasses);
+            rail.classList.add('bg-transparent', 'border-l', 'border-white/10');
+            if (backdrop) backdrop.classList.add('hidden');
+          } else {
+            rail.classList.remove('bg-transparent');
+            rail.classList.add(...drawerClasses);
+            if (backdrop) backdrop.classList.remove('hidden');
+          }
+          [toggleBtn, headerBtn].forEach(b => {
+            if (b) b.classList.add('bg-emerald-500/30', 'border-emerald-300/60', 'text-white');
+          });
+        } else {
+          rail.classList.add('hidden');
+          rail.classList.remove('flex', 'xl:flex', ...drawerClasses);
+          if (backdrop) backdrop.classList.add('hidden');
+          [toggleBtn, headerBtn].forEach(b => {
+            if (b) b.classList.remove('bg-emerald-500/30', 'border-emerald-300/60', 'text-white');
+          });
+        }
+      }
+
+      function renderLiveReactionRail(char, chatData) {
+        const stack = document.getElementById('liveReactionStack');
+        const countEl = document.getElementById('liveReactionCount');
+        if (!stack) return;
+        syncLiveReactionRailVisibility();
+
+        const allItems = collectLiveReactions(chatData);
+        if (countEl) countEl.textContent = String(allItems.length);
+        const headerBadge = document.getElementById('headerLiveReactionBadge');
+        if (headerBadge) headerBadge.textContent = String(allItems.length);
+
+        document.querySelectorAll('.reaction-filter-btn').forEach(btn => {
+          const active = btn.dataset.reactionFilter === state.liveReactionFilter;
+          btn.classList.toggle('bg-white/20', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('bg-transparent', !active);
+        });
+
+        const filtered = allItems.filter(item => {
+          const v = getPlatformVisual(item.platform, item.handle, item.title);
+          if (state.liveReactionFilter === 'all') return true;
+          if (state.liveReactionFilter === 'official') return v.isOfficial || item.isOfficial;
+          return v.key === state.liveReactionFilter;
+        });
+
+        if (filtered.length === 0) {
+          stack.innerHTML = `
+            <div class="rounded-2xl border border-dashed border-white/15 bg-transparent p-4 text-center space-y-2 mt-2">
+              <div class="text-xs font-bold text-slate-200">실시간 반응 대기 중</div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">대화 중 이슈·기사·SNS가 발생하면 플랫폼별 로고와 함께 여기에 스택으로 쌓입니다.<br/>상단 <strong class="text-sky-300">✨ 반응 갱신</strong>을 누르면 지금 장면에 대한 대중·공식계정 반응을 바로 불러옵니다.</p>
+            </div>`;
+          return;
+        }
+
+        stack.innerHTML = filtered.map((item, idx) => {
+          const v = getPlatformVisual(item.platform, item.handle, item.title);
+          const commentsPreview = Array.isArray(item.comments) && item.comments.length > 0 ? `
+            <div class="pt-1.5 mt-1.5 border-t border-white/10 space-y-1">
+              ${item.comments.map(c => `
+                <div class="text-[10.5px] leading-snug text-slate-200/90">
+                  <span class="font-bold text-white mr-1">${escapeHtml(c.handle || '익명')}</span>${escapeHtml(c.text || '')}
+                </div>
+              `).join('')}
+            </div>` : '';
+          return `
+            <article class="rounded-xl border backdrop-blur-md p-3 space-y-1.5 transition-all hover:brightness-110 ${v.cardCls} ${idx === 0 ? 'animate-[fadeIn_0.25s_ease-out]' : ''}">
+              <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-extrabold shrink-0 ${v.badgeCls}">
+                    <span class="w-3 h-3 inline-flex items-center justify-center shrink-0">${v.svg}</span>
+                    <span>${escapeHtml(v.shortLabel)}</span>
+                  </span>
+                  ${v.officialBadgeHtml}
+                </div>
+                <span class="text-[9.5px] text-slate-300/75 shrink-0">${escapeHtml(item.time || '방금')}</span>
+              </div>
+              <div class="text-[11px] font-bold text-slate-100 truncate">${escapeHtml(item.handle || v.label)}</div>
+              ${item.title ? `<div class="text-xs font-extrabold text-white leading-snug">${escapeHtml(item.title)}</div>` : ''}
+              ${item.body ? `<p class="text-[11.5px] text-slate-100/90 leading-relaxed whitespace-pre-line">${escapeHtml(item.body)}</p>` : ''}
+              ${commentsPreview}
+              <div class="flex items-center justify-between pt-0.5 text-[10px] text-slate-300/75">
+                <span>${escapeHtml(v.label)}</span>
+                <span class="text-pink-300/90 font-semibold">${item.isOfficial ? '📌 공식 게시물' : `♥ ${escapeHtml(item.likes || '실시간')}`}</span>
+              </div>
+            </article>`;
+        }).join('');
+      }
+
+      async function generateLiveReactionBurst() {
+        const btn = document.getElementById('refreshLiveReactionsBtn');
+        if (!state.activeCharId || !btn || btn.disabled) return;
+        const char = getActiveChar();
+        const chatData = ensureChat(state.activeCharId);
+        if (!char) return;
+
+        btn.disabled = true;
+        const origText = btn.textContent;
+        btn.textContent = '수집 중...';
+        const nowTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+        try {
+          const key = (state.geminiApiKey || '').trim();
+          const uName = (state.userProfile && state.userProfile.name) || '운철';
+          const place = (chatData.worldClock && chatData.worldClock.place) || '서울';
+
+          let parsed = [];
+          if (!key) {
+            parsed = [
+              { platform: '인스타공식', handle: `@${(char.group || 'official').toLowerCase().replace(/[^a-z0-9]/g, '')}_official`, title: '공식 안내', body: `${char.name} 관련 실시간 목격담 및 이슈에 많은 관심 감사드립니다. 추후 공식 채널을 통해 안내드리겠습니다.`, comments: [], likes: '4.8만', time: nowTime, isOfficial: true },
+              { platform: '트위터', handle: '@kpop_realtime_kr', title: '', body: `방금 ${place} 쪽에서 ${char.name}랑 ${uName} 같이 있는 거 떴다는데 실검 1위 올라가는 속도 미쳤네 ㄷㄷ`, comments: [], likes: '6.2천', time: nowTime, isOfficial: false },
+              { platform: '스레드', handle: '@seoul_scene_log', title: '', body: `현장 분위기 방금 전해 들었는데 진짜 드라마 촬영장인 줄 알았다고 함... 공식 입장 더 나올 듯?`, comments: [], likes: '2.1천', time: nowTime, isOfficial: false },
+              { platform: '유튜브', handle: '@케이팝긴급속보TV', title: `[긴급] ${place} 목격담 1분 총정리`, body: `올라온 지 5분 만에 댓글창 난리 났습니다. 팬들 반응이랑 소속사 대응까지 한 번에 정리해 드립니다.`, comments: [], likes: '1.3만', time: nowTime, isOfficial: false }
+            ];
+          } else {
+            const recentContext = (chatData.messages || []).slice(-6).map(m => {
+              if (m.role === 'user') return `사용자: ${m.text}`;
+              if (m.structured && Array.isArray(m.structured.dialogues)) {
+                return m.structured.dialogues.map(d => `${d.speaker}: ${d.text || d.rawFreeFlow || ''}`).join(' / ');
+              }
+              return m.text || '';
+            }).join('\n');
+
+            const prompt = [
+              `현재 K-POP 롤플레이 세계관의 최신 상황:`,
+              `등장인물: ${char.name} · 현재 장소: ${place} · 주인공: ${uName}`,
+              recentContext || '(방금 막 대화가 시작된 상황)',
+              ``,
+              `위 상황에 대한 실시간 멀티 SNS 반응 5개를 아래 형식으로 정확히 5줄만 출력하라 (JSON 금지, 설명 금지):`,
+              `- 반드시 1개는 소속사/아티스트/기관 공식 계정 게시물 (예: [인스타공식] 또는 [트위터공식], 핸들은 @SMTOWNGLOBAL, @ygent_official, @aespa_official, @IVEstarship 등 상황에 맞는 공식 계정)`,
+              `- 나머지 4개는 서로 다른 플랫폼([트위터], [인스타], [스레드], [유튜브])의 생생한 대중/팬 실시간 반응`,
+              `형식: [플랫폼] | @계정핸들 | 한줄제목(없으면 빈칸) | 리얼한 반응 본문(1~2문장) | 좋아요수(예: 1.4만)`
+            ].join('\n');
+
+            const modelId = state.geminiModel || 'gemini-2.5-flash';
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: '너는 K-POP 세계관 실시간 여론·SNS 피드 생성기다. 요청한 파이프(|) 구분 5줄 형식만 출력하라.' }] },
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.95, maxOutputTokens: 900 }
+              })
+            });
+            const data = await res.json();
+            const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
+            String(raw).split('\n').forEach(line => {
+              const clean = line.trim().replace(/^[-*•\d.]+\s*/, '');
+              if (!clean.includes('|')) return;
+              const parts = clean.split('|').map(x => x.trim());
+              if (parts.length < 4) return;
+              const plat = parts[0].replace(/^\[|\]$/g, '').trim() || '트위터';
+              const handle = parts[1] || '@익명';
+              const title = parts[2] || '';
+              const body = parts[3] || '';
+              const likes = parts[4] || '실시간';
+              if (!body) return;
+              const v = getPlatformVisual(plat, handle, title);
+              parsed.push({
+                platform: plat,
+                handle,
+                title,
+                body,
+                comments: [],
+                likes,
+                time: nowTime,
+                isOfficial: v.isOfficial
+              });
+            });
+          }
+
+          if (!Array.isArray(chatData.liveReactions)) chatData.liveReactions = [];
+          if (parsed.length > 0) {
+            chatData.liveReactions = [...parsed, ...chatData.liveReactions].slice(0, 60);
+            saveState();
+            renderLiveReactionRail(char, chatData);
+            const stack = document.getElementById('liveReactionStack');
+            if (stack) stack.scrollTop = 0;
+            showToast(`실시간 반응 ${parsed.length}건이 피드에 쌓였습니다!`);
+          } else {
+            showToast('반응 형식을 불러오지 못했습니다. 다시 눌러주세요.');
+          }
+        } catch (err) {
+          console.error('generateLiveReactionBurst error:', err);
+          showToast('실시간 반응 불러오기 중 오류가 발생했습니다.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      }
+
       function renderLiveWorldHud(char, chatData) {
         const inner = document.getElementById('liveWorldHudInner');
         const alertWrap = document.getElementById('livePhoneAlertBanner');
@@ -3756,7 +4189,8 @@
         const { all } = getActiveParticipants(char, chatData);
         const turnCount = (chatData.messages || []).filter(m => m.role === 'user').length;
         const needSns = shouldTriggerSns(userMsg, sc.id, turnCount);
-        const mediaRequested = /(기사|뉴스|헤드라인|보여\s*줘|보여\s*주세요|보여\s*봐|화면|폰\s*보|댓글|반응|sns|인스타|트위터|위버스|카페|커뮤니티|더쿠|유튜브|영상|쇼츠|문자|카톡|디엠|dm)/i.test(userMsg || '');
+        const mediaRequested = /(기사|뉴스|헤드라인|보여\s*줘|보여\s*주세요|보여\s*봐|화면|폰\s*보|댓글|반응|sns|인스타|트위터|스레드|위버스|카페|커뮤니티|더쿠|유튜브|영상|쇼츠|문자|카톡|디엠|dm)/i.test(userMsg || '');
+        const industryEventRequested = /(소속사|입장|성명|발표|보도자료|비판|우려|까내리|저격|논란|열애설|스캔들|계약|캐스팅|스카우트|고소|해명|YG|SM|JYP|HYBE|하이브|스타쉽|큐브|기업|회사|기관|정부|교육청|공정위|협회|방송국|기사|뉴스|언론|실검|난리|폭발|여론)/i.test(userMsg || '');
         const hon = getDynamicHonorific(u, sc, chatData, 'general', state.datingIds.includes(all[0] && all[0].id));
         const isGroup = all.length >= 2;
 
@@ -3829,7 +4263,8 @@
           kdrama: `[현실감 톤 — 💘 로맨스 드라마]: 설레는 시선 교환, 심장 뛰는 우연, 아슬아슬한 스킨십과 드라마틱한 타이밍을 과감하게 연출하라.`
         };
         const activeTemp = qCfg.creativity === 'stable' ? 0.78 : (qCfg.creativity === 'wild' ? 1.15 : 0.98);
-        const activeMaxTokens = qCfg.pacing === 'pingpong' ? 1024 : (qCfg.pacing === 'cinematic' ? 2400 : 1800);
+        const baseMaxTokens = qCfg.pacing === 'pingpong' ? 1024 : (qCfg.pacing === 'cinematic' ? 2400 : 1800);
+        const activeMaxTokens = industryEventRequested ? Math.max(baseMaxTokens, 2800) : baseMaxTokens;
 
         // Slim, high-emotion Multi-Actor World Director Prompt (NO JSON boilerplate!)
         const sysPrompt = [
@@ -3897,7 +4332,7 @@
           `3. 물리적 거리·공간(무대 위 vs 객석 등)과 직전 대화의 인과관계를 반드시 지켜라. 뜬금없는 과장 비유나 장소 설명문을 입으로 읊는 말투는 절대 금지한다.`,
           `4. 한/영 오타가 있어도 의도한 한국어로 자연스럽게 이해하고, ${isGroup ? '단체방에서는 모든 멤버가 똑같은 리듬으로 칭찬하지 말고 2~4명이 각기 다른 감정 온도·길이로 자연스럽게 티키타카하라.' : '1:1에서는 지문과 대사를 자연스럽게 섞어 2~4문단 호흡으로 밀도 있게 답하라.'}`,
           `5. [실제 화면·구체적 맥락 제시 규칙(매우 중요)]: 사용자가 기사·SNS·댓글·카페글·유튜브 영상·문자 등을 보여달라고 하거나 캐릭터가 폰·화면을 보여주는 상황에서는 절대 "자, 봐요"로만 얼버무리지 말고, 화면에 실제로 떠 있는 구체적인 제목·출처·본문 내용·실제 댓글 2~3개를 반드시 아래 [미디어:유형] 블록으로 함께 생성하라. 일상 대화에서도 "그거", "말도 안 되는 내용"처럼 모호하게 넘기지 말고 구체적인 사건·상황 맥락을 자연스럽게 녹여라.`,
-          mediaRequested ? `[필수 지시 — 이번 턴에 사용자가 기사/글/댓글/영상/화면을 직접 보길 원함]: 반드시 [미디어:기사] (또는 [미디어:카페] / [미디어:유튜브] / [미디어:SNS] / [미디어:문자]) 블록을 포함해 구체적인 헤드라인·본문·댓글을 직접 보여주어라!` : '',
+          industryEventRequested ? `[🚨 필수 3단계 미디어·여론 이벤트 연출]: 이번 턴은 소속사·기업·기관·언론·여론이 움직이는 대형 이벤트다! 캐릭터 대사 뒤에 반드시 아래 **3단계 순서**로 [미디어:유형] 블록들을 모두 생성하라:\n  1단계 [미디어:입장문] — 관련 소속사·기업·기관(예: YG엔터테인먼트, SM엔터테인먼트, 해당 기업/기관 등)의 공식 성명서·입장 발표 (제목, 출처: 기관명 · 공식 발표 시각, 본문: 격식 있는 공식 입장문 전문)\n  2단계 [미디어:기사] — 언론사 속보·단독 기사 (제목, 출처: 매체명 · 조회수, 본문, 기사 베스트 댓글 2~3개)\n  3단계 공식계정 SNS & 대중 반응 멀티 SNS — 트위터만 쓰지 말고 반드시 **공식 계정 SNS 게시물**([미디어:트위터공식] 또는 [미디어:인스타공식] / [미디어:스레드공식] / [미디어:유튜브공식], 출처에 '@SMTOWNGLOBAL · 공식 계정', '@ygent_official · 공식 계정', '@aespa_official · 공식 계정' 등 공식 핸들 명시) 1개 이상 + 대중 반응 **[미디어:트위터]**, **[미디어:인스타]**, **[미디어:스레드]**, **[미디어:유튜브]** 중 최소 2~3개 이상의 서로 다른 플랫폼 블록을 각각 만들어 다양한 공식·대중 반응을 생생하게 보여줘라!` : (mediaRequested ? `[필수 지시 — 이번 턴에 사용자가 기사/글/댓글/영상/화면을 직접 보길 원함]: 반드시 [미디어:기사] (또는 [미디어:입장문] / [미디어:트위터] / [미디어:인스타] / [미디어:스레드] / [미디어:유튜브] / [미디어:카페] / [미디어:문자]) 블록을 포함해 구체적인 헤드라인·본문·댓글을 직접 보여주어라!` : ''),
           `[🕒 실시간 시계·장소·스케줄]: 현재 시각 ${formatWorldClock(chatData.worldClock)}, 현재 장소 "${chatData.worldClock.place}", 아티스트의 다음 공식 일정 "${chatData.worldClock.nextSchedule}". 시간 흐름(늦은 밤 피로·통금·내일 새벽 일정 압박 등)을 자연스럽게 대화에 녹이고, 장소가 바뀌면 맨 아래 새 줄에 [장소: 새 장소명]을 남겨라.`,
           `[💓 4축 감정선 & 아이돌 ON/OFF 스위칭]: 설렘 ${chatData.emotions.flutter}/100 · 질투 ${chatData.emotions.jealousy}/100 · 주변 경계 ${chatData.emotions.caution}/100 · 의존도 ${chatData.emotions.reliance}/100.${chatData.userReputation ? ` 현재 세계관 속 ${u}의 평판·별명: "${chatData.userReputation}".` : ''} 주변에 NPC나 대중이 있을 때는 아티스트가 모자를 눌러쓰고 깍듯한 존댓말·조심스러운 눈빛(ON 모드)으로 연기하다가, 단둘이 남는 순간 긴장이 풀리며 솔직한 본캐 말투(OFF 모드)로 전환하라!`,
           (chatData.userCallbacks.length > 0 || chatData.witnessEvents.length > 0)
@@ -3912,7 +4347,7 @@
             ? `[${activeNpcTrigger}] *표정·행동 지문* "구어체 대사" (필요 시 줄바꿈 후 다른 화자 [이름] 이어서 작성)`
             : `[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`,
           `(기사·카페·유튜브·SNS·문자 화면을 보여줄 때 포함 — 반드시 [/미디어]로 닫고 줄바꿈 후 다음 [화자이름] 대사를 쓸 것):\n[미디어:기사]\n제목: 구체적이고 현실적인 헤드라인\n출처: 매체명/게시판/채널 · 조회수·시간\n본문: 실제 기사·게시글·영상 내용 2~4문장\n댓글: @아이디1 | 현실적인 네티즌/팬 댓글\n댓글: @아이디2 | 현실적인 댓글\n댓글: @아이디3 | 현실적인 댓글\n[/미디어]`,
-          needSns && !mediaRequested ? `필요 시 맨 아래에 [SNS] @아이디 | 짧은 실시간 팬 댓글 (2~3줄)` : '',
+          needSns && !mediaRequested ? `필요 시 맨 아래에 [SNS] [플랫폼] @아이디 | 짧은 실시간 반응 (플랫폼: 트위터/인스타/스레드/유튜브/인스타공식/트위터공식 등 다양하게 2~4줄)` : '',
           `맨 마지막 줄에 딱 한 줄: [속마음] 지금 캐릭터가 겉으로 못 꺼낸 솔직한 속마음 한 문장`
         ].filter(Boolean).join('\n');
 
@@ -4169,6 +4604,41 @@
         }
       }
 
+      // Hero Spotlight Rolling Banner Controller (Smooth Slide + Auto-Roll + Hover Pause + Mobile Swipe)
+      let heroAutoRollTimer = null;
+      let heroAutoRollPaused = false;
+
+      function updateHeroRollingSlide(rawIdx) {
+        const slides = window._HERO_SLIDES || [];
+        if (!slides.length) return;
+        const idx = ((rawIdx || 0) % slides.length + slides.length) % slides.length;
+        state.heroSlide = idx;
+        const slide = slides[idx];
+        const th = GROUP_THEME_ACCENTS[slide.groupId] || GROUP_THEME_ACCENTS.default;
+        const heroBg = document.getElementById('heroBgArtwork');
+        if (heroBg) heroBg.src = slide.img;
+        const heroDeck = document.getElementById('heroSpotlightDeck');
+        if (heroDeck) heroDeck.style.borderColor = th.border;
+        const track = document.getElementById('heroRollingTrack');
+        if (track) track.style.transform = `translate3d(-${idx * 100}%, 0, 0)`;
+        const counter = document.getElementById('heroRollingCounter');
+        if (counter) counter.textContent = `${idx + 1} / ${slides.length}`;
+        document.querySelectorAll('#heroRollingDots [data-hero-slide]').forEach((d, i) => {
+          const active = i === idx;
+          d.className = `h-1.5 rounded-full transition-all duration-300 ${active ? 'w-5 bg-white' : 'w-1.5 bg-white/30 hover:bg-white/60'}`;
+        });
+      }
+
+      function startHeroAutoRoll() {
+        if (heroAutoRollTimer) clearInterval(heroAutoRollTimer);
+        heroAutoRollTimer = setInterval(() => {
+          if (heroAutoRollPaused) return;
+          const discoverEl = document.getElementById('view-discover');
+          if (!discoverEl || discoverEl.classList.contains('hidden')) return;
+          updateHeroRollingSlide((state.heroSlide || 0) + 1);
+        }, 4200);
+      }
+
       function renderDiscover() {
         document.querySelectorAll('.mode-tab').forEach(tab => {
           const active = tab.dataset.mode === state.playMode;
@@ -4224,47 +4694,58 @@
           }
         }
 
-        // 2) Interactive Featured Hero Spotlight Deck (4 Slides with Pagination Dots)
+        // 2) Interactive Featured Hero Spotlight Rolling Banner (Clipped Hover Zoom + Smooth Horizontal Slide + Auto-Roll)
         const HERO_SLIDES = [
           { charId: 'aespa_karina', scId: 'backstage_encore', groupId: 'aespa', badge: '🔥 BEST 1위 · 에스파', title: '카리나와 콘서트 백스테이지', sub: '무대 직후 심장이 뛰는 1:1 비밀 대화', img: './assets/opt_grp_aespa.jpg', emoji: '💙' },
           { charId: 'ive_wonyoung', scId: 'hanriver_walk', groupId: 'ive', badge: '✨ 인기 급상승 · 아이브', title: '장원영의 럭키비키 데이트', sub: '야경 아래 단둘이 걷는 비밀 산책', img: './assets/opt_grp_ive.jpg', emoji: '🐰' },
           { charId: 'blackpink_jennie', scId: 'real_stadium_encore', groupId: 'blackpink', badge: '👑 글로벌 아이콘 · 블랙핑크', title: '제니와의 시크릿 애프터파티', sub: '월드투어 피날레 후 스포트라이트 밖 이야기', img: './assets/opt_grp_blackpink.jpg', emoji: '🖤' },
           { charId: 'newjeans_minji', scId: 'school_desk', groupId: 'newjeans', badge: '🎧 청춘 감성 · 뉴진스', title: '민지와 비 오는 날 교실', sub: '방과 후 아무도 없는 교실에서 시작된 설렘', img: './assets/opt_grp_newjeans.jpg', emoji: '🐻' }
         ];
+        window._HERO_SLIDES = HERO_SLIDES;
         const slideIdx = ((state.heroSlide || 0) % HERO_SLIDES.length + HERO_SLIDES.length) % HERO_SLIDES.length;
-        const slide = HERO_SLIDES[slideIdx];
-        const slideTheme = GROUP_THEME_ACCENTS[slide.groupId] || GROUP_THEME_ACCENTS.default;
-        const heroBg = document.getElementById('heroBgArtwork');
-        if (heroBg) heroBg.src = slide.img;
         const heroDeck = document.getElementById('heroSpotlightDeck');
         if (heroDeck) {
-          heroDeck.style.borderColor = slideTheme.border;
-          heroDeck.innerHTML = `
-            <div class="h-44 sm:h-48 relative cursor-pointer group" data-quick-start="${escapeHtml(slide.charId)}|${escapeHtml(slide.scId)}">
-              <img src="${escapeHtml(slide.img)}" alt="${escapeHtml(slide.title)}" class="absolute inset-0 w-full h-full object-cover opacity-75 group-hover:scale-105 transition-transform duration-500" />
-              <div class="absolute inset-0 bg-gradient-to-t from-[#090714] via-[#090714]/45 to-black/20"></div>
-              <div class="relative z-10 h-full p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between">
-                  <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold backdrop-blur-md border" style="background:${slideTheme.soft}; border-color:${slideTheme.border}; color:${slideTheme.hex}">${escapeHtml(slide.badge)}</span>
-                  <span class="text-xl drop-shadow">${slide.emoji}</span>
+          if (!heroDeck.querySelector('#heroRollingTrack')) {
+            heroDeck.classList.add('overflow-hidden');
+            heroDeck.innerHTML = `
+              <div id="heroRollingViewport" class="relative w-full h-44 sm:h-48 overflow-hidden bg-[#090714]">
+                <div id="heroRollingTrack" class="flex h-full w-full transition-transform duration-700 ease-out will-change-transform" style="transform: translate3d(-${slideIdx * 100}%, 0, 0);">
+                  ${HERO_SLIDES.map((sl) => {
+                    const th = GROUP_THEME_ACCENTS[sl.groupId] || GROUP_THEME_ACCENTS.default;
+                    return `
+                      <div class="relative w-full h-full shrink-0 overflow-hidden cursor-pointer group" data-quick-start="${escapeHtml(sl.charId)}|${escapeHtml(sl.scId)}">
+                        <div class="absolute inset-0 overflow-hidden">
+                          <img src="${escapeHtml(sl.img)}" alt="${escapeHtml(sl.title)}" class="w-full h-full object-cover object-center opacity-80 group-hover:scale-105 transition-transform duration-500 ease-out origin-center will-change-transform" />
+                          <div class="absolute inset-0 bg-gradient-to-t from-[#090714] via-[#090714]/45 to-black/20 pointer-events-none"></div>
+                        </div>
+                        <div class="relative z-10 h-full p-4 flex flex-col justify-between pointer-events-none">
+                          <div class="flex items-center justify-between">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold backdrop-blur-md border" style="background:${th.soft}; border-color:${th.border}; color:${th.hex}">${escapeHtml(sl.badge)}</span>
+                            <span class="text-xl drop-shadow">${sl.emoji}</span>
+                          </div>
+                          <div class="space-y-1">
+                            <div class="text-base sm:text-lg font-black text-white drop-shadow">${escapeHtml(sl.title)}</div>
+                            <div class="text-[11px] text-slate-200">${escapeHtml(sl.sub)}</div>
+                          </div>
+                        </div>
+                      </div>`;
+                  }).join('')}
                 </div>
-                <div class="space-y-1">
-                  <div class="text-base sm:text-lg font-black text-white drop-shadow">${escapeHtml(slide.title)}</div>
-                  <div class="text-[11px] text-slate-200">${escapeHtml(slide.sub)}</div>
+              </div>
+              <div class="relative z-20 px-3.5 py-2 bg-[#100d20] border-t border-white/10 flex items-center justify-between">
+                <div id="heroRollingDots" class="flex items-center gap-1.5">
+                  ${HERO_SLIDES.map((_, i) => `<button type="button" data-hero-slide="${i}" class="h-1.5 rounded-full transition-all duration-300 ${i === slideIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/30 hover:bg-white/60'}" aria-label="슬라이드 ${i + 1}"></button>`).join('')}
+                </div>
+                <div class="flex items-center gap-1">
+                  <span id="heroRollingCounter" class="text-[10px] text-slate-400 mr-1">${slideIdx + 1} / ${HERO_SLIDES.length}</span>
+                  <button type="button" data-hero-step="-1" class="w-6 h-6 rounded-md bg-white/5 hover:bg-white/15 text-slate-200 flex items-center justify-center text-xs transition-colors" aria-label="이전 추천">‹</button>
+                  <button type="button" data-hero-step="1" class="w-6 h-6 rounded-md bg-white/5 hover:bg-white/15 text-slate-200 flex items-center justify-center text-xs transition-colors" aria-label="다음 추천">›</button>
                 </div>
               </div>
-            </div>
-            <div class="px-3.5 py-2 bg-[#100d20] border-t border-white/10 flex items-center justify-between">
-              <div class="flex items-center gap-1.5">
-                ${HERO_SLIDES.map((_, i) => `<button type="button" data-hero-slide="${i}" class="h-1.5 rounded-full transition-all ${i === slideIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/30 hover:bg-white/60'}" aria-label="슬라이드 ${i + 1}"></button>`).join('')}
-              </div>
-              <div class="flex items-center gap-1">
-                <span class="text-[10px] text-slate-400 mr-1">${slideIdx + 1} / ${HERO_SLIDES.length}</span>
-                <button type="button" data-hero-step="-1" class="w-6 h-6 rounded-md bg-white/5 hover:bg-white/15 text-slate-200 flex items-center justify-center text-xs" aria-label="이전 추천">‹</button>
-                <button type="button" data-hero-step="1" class="w-6 h-6 rounded-md bg-white/5 hover:bg-white/15 text-slate-200 flex items-center justify-center text-xs" aria-label="다음 추천">›</button>
-              </div>
-            </div>
-          `;
+            `;
+          }
+          updateHeroRollingSlide(slideIdx);
+          startHeroAutoRoll();
         }
 
         // 3) Quick Curated Story & Real-World Motif Shelf
@@ -4832,57 +5313,78 @@
           const isLatestAi = idx === lastAiIdx && idx > 0;
           if (!s) return `<div class="p-4 rounded-2xl bg-[#16142a] border border-white/10 text-sm text-slate-100">${formatText(m.text)}</div>`;
 
-          const mediaCardsHtml = Array.isArray(s.mediaCards) && s.mediaCards.length > 0 ? s.mediaCards.map(mc => {
-            const t = mc.type || '기사';
-            let icon = '📰', badgeCls = 'bg-rose-500/20 text-rose-300 border-rose-400/30', borderCls = 'border-rose-400/30 bg-[#14101f]';
-            if (/유튜브|영상|쇼츠/i.test(t)) { icon = '▶️'; badgeCls = 'bg-red-500/20 text-red-300 border-red-400/30'; borderCls = 'border-red-400/30 bg-[#181016]'; }
-            else if (/카페|커뮤니티|더쿠/i.test(t)) { icon = '💬'; badgeCls = 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'; borderCls = 'border-emerald-400/30 bg-[#0f171c]'; }
-            else if (/sns|인스타|트위터|위버스/i.test(t)) { icon = '📱'; badgeCls = 'bg-sky-500/20 text-sky-300 border-sky-400/30'; borderCls = 'border-sky-400/30 bg-[#0e1324]'; }
-            else if (/문자|카톡|디엠|dm/i.test(t)) { icon = '✉️'; badgeCls = 'bg-amber-500/20 text-amber-300 border-amber-400/30'; borderCls = 'border-amber-400/30 bg-[#181512]'; }
-
+          const getMediaOrder = (typeStr, sourceStr, titleStr) => {
+            const v = getPlatformVisual(typeStr, sourceStr, titleStr);
+            if (v.key === 'official_statement') return 1;
+            if (v.key === 'news') return 2;
+            if (v.isOfficial) return 3;
+            return 4;
+          };
+          const sortedMediaCards = Array.isArray(s.mediaCards) && s.mediaCards.length > 0
+            ? [...s.mediaCards].sort((a, b) => getMediaOrder(a.type, a.source, a.title) - getMediaOrder(b.type, b.source, b.title))
+            : [];
+          const mediaCardsHtml = sortedMediaCards.length > 0 ? sortedMediaCards.map(mc => {
+            const v = getPlatformVisual(mc.type || '기사', mc.source || '', mc.title || '');
             const commentsHtml = Array.isArray(mc.comments) && mc.comments.length > 0 ? `
               <div class="pt-2.5 mt-2.5 border-t border-white/10 space-y-1.5">
-                <div class="text-[10px] font-bold text-slate-400">베스트 댓글 · 실시간 반응</div>
-                ${mc.comments.map(c => `
-                  <div class="px-2.5 py-1.5 rounded-lg bg-white/[0.04] text-xs leading-relaxed">
-                    <span class="font-bold text-slate-200 mr-1.5">${escapeHtml(c.handle || '익명')}</span>
-                    <span class="text-slate-300">${escapeHtml(c.text || '')}</span>
-                  </div>
-                `).join('')}
+                <div class="text-[10px] font-bold text-slate-300/90">베스트 댓글 · 실시간 대중 반응</div>
+                ${mc.comments.map(c => {
+                  const isOfficialComment = isOfficialHandleOrSource(c.handle || '', '');
+                  return `
+                  <div class="px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.06] text-xs leading-relaxed">
+                    <span class="font-bold text-white mr-1.5">${escapeHtml(c.handle || '익명')}</span>
+                    ${isOfficialComment ? `<span class="inline-flex items-center px-1.5 py-0.2 rounded-full bg-sky-500/25 border border-sky-300/50 text-[9px] font-extrabold text-sky-200 mr-1.5">✓ 공식</span>` : ''}
+                    <span class="text-slate-200/90">${escapeHtml(c.text || '')}</span>
+                  </div>`;
+                }).join('')}
               </div>` : '';
 
             return `
-              <div class="rounded-2xl border p-3.5 sm:p-4 space-y-2 shadow-lg ${borderCls}">
+              <div class="rounded-2xl border backdrop-blur-md p-3.5 sm:p-4 space-y-2 shadow-lg transition-all ${v.cardCls}">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${badgeCls}">${icon} ${escapeHtml(t)}</span>
-                  ${mc.source ? `<span class="text-[10px] text-slate-400">${escapeHtml(mc.source)}</span>` : ''}
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${v.badgeCls}">
+                      <span class="w-3.5 h-3.5 inline-flex items-center justify-center shrink-0">${v.svg}</span>
+                      <span>${escapeHtml(v.label)}</span>
+                    </span>
+                    ${v.officialBadgeHtml}
+                    ${v.stageTag ? `<span class="text-[9.5px] font-bold tracking-wide text-slate-300/80 uppercase">${escapeHtml(v.stageTag)}</span>` : ''}
+                  </div>
+                  ${mc.source ? `<span class="text-[10px] text-slate-300/80 font-medium">${escapeHtml(mc.source)}</span>` : ''}
                 </div>
                 <div class="text-sm sm:text-[15px] font-extrabold text-white leading-snug">${escapeHtml(mc.title || '')}</div>
-                ${mc.body ? `<p class="text-xs sm:text-[13px] text-slate-200/90 leading-relaxed whitespace-pre-line">${escapeHtml(mc.body)}</p>` : ''}
+                ${mc.body ? `<p class="text-xs sm:text-[13px] text-slate-100/90 leading-relaxed whitespace-pre-line ${v.bodyWrapCls}">${escapeHtml(mc.body)}</p>` : ''}
                 ${commentsHtml}
               </div>`;
           }).join('') : '';
 
           const normalizedSns = normalizeSnsItems(s.sns);
           const snsHtml = normalizedSns && normalizedSns.length > 0 ? `
-            <div class="rounded-2xl bg-[#0e1324] border border-sky-400/30 p-3.5 space-y-2.5">
+            <div class="rounded-2xl bg-transparent backdrop-blur-md border border-white/15 p-3.5 space-y-2.5">
               <div class="flex items-center justify-between">
-                <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-sky-300"><i data-lucide="hash" class="w-3.5 h-3.5"></i><span>실시간 SNS 반응 &amp; 댓글</span></span>
-                <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 font-semibold">LIVE TRENDING</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-sky-200"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>실시간 SNS &amp; 공식계정 반응</span></span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-sky-200 font-semibold">MULTI-PLATFORM LIVE</span>
               </div>
               <div class="space-y-2">
-                ${normalizedSns.map(c => `
-                  <div class="p-2.5 rounded-xl bg-white/5 border border-white/5 space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-1.5">
-                        <span class="text-[11px] font-bold text-white">${escapeHtml(c.handle)}</span>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold">${escapeHtml(c.badge || '실시간')}</span>
+                ${normalizedSns.map(c => {
+                  const parsedSns = parseSnsPlatformAndHandle(c.handle, c.badge, c.text);
+                  const pv = getPlatformVisual(parsedSns.platform, parsedSns.handle + ' ' + (c.badge || ''), parsedSns.text);
+                  return `
+                  <div class="p-2.5 rounded-xl border backdrop-blur-sm space-y-1.5 ${pv.cardCls}">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-extrabold ${pv.badgeCls}">
+                          <span class="w-3 h-3 inline-flex items-center justify-center shrink-0">${pv.svg}</span>
+                          <span>${escapeHtml(pv.shortLabel)}</span>
+                        </span>
+                        <span class="text-[11px] font-bold text-white">${escapeHtml(parsedSns.handle)}</span>
+                        ${pv.officialBadgeHtml}
                       </div>
                       <span class="text-[10px] text-pink-300 font-semibold">♥ ${escapeHtml(c.likes || '999+')}</span>
                     </div>
-                    <p class="text-xs text-slate-200 leading-relaxed">${escapeHtml(c.text)}</p>
-                  </div>
-                `).join('')}
+                    <p class="text-xs text-slate-100/95 leading-relaxed">${escapeHtml(parsedSns.text)}</p>
+                  </div>`;
+                }).join('')}
               </div>
             </div>
           ` : '';
@@ -5127,6 +5629,7 @@
         if (wBtn) wBtn.classList.toggle('hidden', !isGroupRoom);
         if (pkBtn) pkBtn.classList.toggle('hidden', !isGroupRoom);
         renderLiveWorldHud(char, chatData);
+        renderLiveReactionRail(char, chatData);
         const activeTone = chatData.storyTone || 'tiki';
         document.querySelectorAll('.story-tone-btn').forEach(btn => {
           const isOn = btn.dataset.storyTone === activeTone;
@@ -5503,18 +6006,38 @@
           document.getElementById('categoryBar').scrollBy({ left: 240, behavior: 'smooth' });
         });
 
+        const heroDeckEl = document.getElementById('heroSpotlightDeck');
+        if (heroDeckEl) {
+          heroDeckEl.addEventListener('mouseenter', () => { heroAutoRollPaused = true; });
+          heroDeckEl.addEventListener('mouseleave', () => { heroAutoRollPaused = false; });
+          let touchStartX = 0;
+          heroDeckEl.addEventListener('touchstart', (e) => {
+            heroAutoRollPaused = true;
+            touchStartX = e.touches && e.touches[0] ? e.touches[0].clientX : 0;
+          }, { passive: true });
+          heroDeckEl.addEventListener('touchend', (e) => {
+            const endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0;
+            const diff = touchStartX - endX;
+            if (Math.abs(diff) > 36) {
+              updateHeroRollingSlide((state.heroSlide || 0) + (diff > 0 ? 1 : -1));
+              startHeroAutoRoll();
+            }
+            heroAutoRollPaused = false;
+          }, { passive: true });
+        }
+
         // Hero Spotlight Carousel + Resume Recent Chat + Quick Story Shelf + Pagination
         document.getElementById('spotlightBanner').addEventListener('click', e => {
           const dot = e.target.closest('[data-hero-slide]');
           if (dot) {
-            state.heroSlide = Number(dot.dataset.heroSlide);
-            renderDiscover();
+            updateHeroRollingSlide(Number(dot.dataset.heroSlide));
+            startHeroAutoRoll();
             return;
           }
           const step = e.target.closest('[data-hero-step]');
           if (step) {
-            state.heroSlide = (state.heroSlide || 0) + Number(step.dataset.heroStep);
-            renderDiscover();
+            updateHeroRollingSlide((state.heroSlide || 0) + Number(step.dataset.heroStep));
+            startHeroAutoRoll();
             return;
           }
           const openBtn = e.target.closest('[data-open-char]');
@@ -5525,7 +6048,7 @@
           const container = document.getElementById(elId);
           if (!container) return;
           container.addEventListener('click', e => {
-            if (e.target.closest('[data-hero-nav]') || e.target.closest('[data-hero-dot]')) return;
+            if (e.target.closest('[data-hero-nav]') || e.target.closest('[data-hero-dot]') || e.target.closest('[data-hero-slide]') || e.target.closest('[data-hero-step]')) return;
             const btn = e.target.closest('[data-quick-start]');
             if (!btn) return;
             const [cid, scId] = btn.dataset.quickStart.split('|');
@@ -6771,6 +7294,62 @@
             const sec = document.getElementById('qualityConfigSection');
             if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }, 60);
+        });
+
+        // Right-Side Live Reaction Rail Listeners
+        const toggleLiveReactionBtn = document.getElementById('toggleLiveReactionBtn');
+        if (toggleLiveReactionBtn) {
+          toggleLiveReactionBtn.addEventListener('click', () => {
+            state.liveReactionOpen = !state.liveReactionOpen;
+            const char = getActiveChar();
+            if (char) renderLiveReactionRail(char, ensureChat(state.activeCharId));
+            else syncLiveReactionRailVisibility();
+          });
+        }
+        const closeLiveReactionRailBtn = document.getElementById('closeLiveReactionRailBtn');
+        if (closeLiveReactionRailBtn) {
+          closeLiveReactionRailBtn.addEventListener('click', () => {
+            state.liveReactionOpen = false;
+            syncLiveReactionRailVisibility();
+          });
+        }
+        const headerLiveReactionBtn = document.getElementById('headerLiveReactionBtn');
+        if (headerLiveReactionBtn) {
+          headerLiveReactionBtn.addEventListener('click', () => {
+            state.liveReactionOpen = !state.liveReactionOpen;
+            const char = getActiveChar();
+            if (char) renderLiveReactionRail(char, ensureChat(state.activeCharId));
+            else syncLiveReactionRailVisibility();
+          });
+        }
+        const liveReactionBackdrop = document.getElementById('liveReactionBackdrop');
+        if (liveReactionBackdrop) {
+          liveReactionBackdrop.addEventListener('click', () => {
+            state.liveReactionOpen = false;
+            syncLiveReactionRailVisibility();
+          });
+        }
+        const refreshLiveReactionsBtn = document.getElementById('refreshLiveReactionsBtn');
+        if (refreshLiveReactionsBtn) {
+          refreshLiveReactionsBtn.addEventListener('click', () => generateLiveReactionBurst());
+        }
+        const liveReactionFilterBar = document.getElementById('liveReactionFilterBar');
+        if (liveReactionFilterBar) {
+          liveReactionFilterBar.addEventListener('click', (e) => {
+            const btn = e.target.closest('.reaction-filter-btn');
+            if (!btn) return;
+            state.liveReactionFilter = btn.dataset.reactionFilter || 'all';
+            const char = getActiveChar();
+            if (char) renderLiveReactionRail(char, ensureChat(state.activeCharId));
+          });
+        }
+        window.addEventListener('resize', () => {
+          const isWide = window.innerWidth >= 1280;
+          if (isWide !== state._lastWideDesktop) {
+            state._lastWideDesktop = isWide;
+            state.liveReactionOpen = isWide;
+          }
+          syncLiveReactionRailVisibility();
         });
 
         // Direct Message Edit Modal
