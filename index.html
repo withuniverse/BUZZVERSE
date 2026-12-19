@@ -3000,16 +3000,18 @@
         let working = String(rawText || '').replace(/\r\n/g, '\n');
         const mediaCards = [];
 
-        // Extract [미디어:유형] ... [/미디어] blocks (also tolerating unclosed block before next [화자] or [속마음])
-        working = working.replace(/\[미디어(?:\s*[:\-]\s*([^\]]+))?\]([\s\S]*?)(?:\[\/미디어\]|(?=\n\[(?:속마음|SNS|[^\]]{1,20}\])\s*)|$)/gi, (full, mType, inner) => {
+        const pushParsedMediaBlock = (mType, inner) => {
           const typeRaw = (mType || '기사').trim();
           const mLines = String(inner || '').split('\n').map(x => x.trim()).filter(Boolean);
           let title = '', source = '', bodyParts = [], comments = [];
-          for (const ml of mLines) {
+          for (const rawMl of mLines) {
+            // Strip optional markdown bold / bullet prefixes so **제목:** or - 댓글: always parses
+            const ml = rawMl.replace(/^[-•*]\s+/, '').replace(/^\*\*([^:*：]+[:：])\*\*\s*/, '$1 ').trim();
+            if (!ml || /^\[\/미디어\]$/i.test(ml)) continue;
             const tm = ml.match(/^(?:제목|헤드라인)\s*[:：]\s*(.+)$/);
-            if (tm) { title = tm[1].trim(); continue; }
+            if (tm) { title = tm[1].replace(/^\*\*|\*\*$/g, '').trim(); continue; }
             const sm = ml.match(/^(?:출처|매체|채널|게시판|정보)\s*[:：]\s*(.+)$/);
-            if (sm) { source = sm[1].trim(); continue; }
+            if (sm) { source = sm[1].replace(/^\*\*|\*\*$/g, '').trim(); continue; }
             const bm = ml.match(/^(?:본문|내용|요약)\s*[:：]\s*(.+)$/);
             if (bm) { bodyParts.push(bm[1].trim()); continue; }
             const cm = ml.match(/^(?:댓글|베댓|반응)\s*[:：]\s*(.+)$/);
@@ -3024,14 +3026,31 @@
               }
               continue;
             }
-            if (!title && ml.length <= 70) title = ml;
+            if (!title && ml.length <= 80) title = ml.replace(/^\*\*|\*\*$/g, '').trim();
             else bodyParts.push(ml);
           }
           if (title || bodyParts.length > 0 || comments.length > 0) {
-            mediaCards.push({ type: typeRaw, title: title || typeRaw, source, body: bodyParts.join(' '), comments });
+            mediaCards.push({ type: typeRaw, title: title || typeRaw, source, body: bodyParts.join('\n'), comments });
           }
-          return '';
+        };
+
+        // Pass 1: Extract explicitly closed [미디어:유형] ... [/미디어] blocks FIRST (consumes [/미디어] and preserves [속보]/[단독] inside)
+        working = working.replace(/\[미디어(?:\s*[:：\-]\s*([^\]]+))?\]([\s\S]*?)\[\/미디어\]/gi, (full, mType, inner) => {
+          pushParsedMediaBlock(mType, inner);
+          return '\n';
         });
+
+        // Pass 2: Fallback for unclosed [미디어:유형] blocks (stops only at system tags or known participant speaker tags, never [속보]/[단독])
+        const knownNames = (all || []).map(p => p.name).filter(Boolean).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        const stopTagAlternation = ['속마음', 'SNS', '신규NPC', '직업갱신', '팀결성', '배경', ...knownNames].join('|');
+        const unclosedMediaRe = new RegExp('\\[미디어(?:\\s*[:：\\-]\\s*([^\\]]+))?\\]([\\s\\S]*?)(?=\\n\\[(?:' + stopTagAlternation + ')(?:\\]|[:：\\-])|$)', 'gi');
+        working = working.replace(unclosedMediaRe, (full, mType, inner) => {
+          pushParsedMediaBlock(mType, inner);
+          return '\n';
+        });
+
+        // Pass 3: Strip any stray closing tags like [/미디어], [/기사], [/속마음], [/SNS] so they NEVER become speaker badges
+        working = working.replace(/\[\/(?:미디어|기사|SNS|속마음|배경|화면)[^\]]*\]\s*/gi, '');
 
         const lines = working.split('\n');
         let innerThought = '';
@@ -3039,10 +3058,15 @@
         const bodyLines = [];
 
         for (const rawLine of lines) {
-          const t = rawLine.trim();
+          let t = rawLine.trim();
           if (!t) { bodyLines.push(''); continue; }
-          const thoughtMatch = t.match(/^\[속마음\]\s*:?\s*(.+)$/);
-          if (thoughtMatch) { innerThought = thoughtMatch[1].trim(); continue; }
+          // Extract inline or standalone [속마음] anywhere in the line
+          const inlineThought = t.match(/\[속마음\]\s*:?\s*(.+)$/);
+          if (inlineThought) {
+            innerThought = inlineThought[1].trim();
+            t = t.slice(0, inlineThought.index).trim();
+            if (!t) continue;
+          }
           const snsMatch = t.match(/^\[SNS\]\s*:?\s*(.+)$/i);
           if (snsMatch) { snsLines.push(snsMatch[1].trim()); continue; }
           const npcMatch = t.match(/^\[신규NPC\]\s*:?\s*(.+)$/i) || t.match(/^\[신규NPC\s*[:\-]\s*(.+)\]$/i);
@@ -3085,21 +3109,24 @@
           bodyLines.push(t);
         }
 
-        // Group body into speaker blocks: [이름] ...
+        // Group body into speaker blocks: [이름] ... (never treating closing tags or news prefixes as speakers)
+        const nonSpeakerTagRe = /^(?:\/|속보|단독|긴급|실시간|공식|포토|영상|종합|속마음|SNS|미디어|배경|화면)/i;
         const blocks = [];
         let current = null;
         for (const line of bodyLines) {
           if (!line) continue;
           const spMatch = line.match(/^\[([^\]]{1,24})\]\s*(.*)$/);
-          if (spMatch) {
+          if (spMatch && !nonSpeakerTagRe.test(spMatch[1].trim())) {
             if (current) blocks.push(current);
             current = { speaker: spMatch[1].trim(), content: spMatch[2].trim() };
           } else {
+            const cleanedLine = (spMatch && spMatch[1].trim().startsWith('/')) ? spMatch[2].trim() : line;
+            if (!cleanedLine) continue;
             if (!current) {
               const fallbackSpeaker = (all && all[0]) ? all[0].name : (char.name || '캐릭터');
-              current = { speaker: fallbackSpeaker, content: line };
+              current = { speaker: fallbackSpeaker, content: cleanedLine };
             } else {
-              current.content += (current.content ? '\n' : '') + line;
+              current.content += (current.content ? '\n' : '') + cleanedLine;
             }
           }
         }
@@ -3373,7 +3400,7 @@
           mediaRequested ? `[필수 지시 — 이번 턴에 사용자가 기사/글/댓글/영상/화면을 직접 보길 원함]: 반드시 [미디어:기사] (또는 [미디어:카페] / [미디어:유튜브] / [미디어:SNS] / [미디어:문자]) 블록을 포함해 구체적인 헤드라인·본문·댓글을 직접 보여주어라!` : '',
           `[출력 형식 — JSON 금지, 아래 텍스트 형식만 출력]:`,
           `[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`,
-          `(기사·카페·유튜브·SNS·문자 화면을 보여줄 때 포함):\n[미디어:기사]\n제목: 구체적이고 현실적인 헤드라인\n출처: 매체명/게시판/채널 · 조회수·시간\n본문: 실제 기사·게시글·영상 내용 2~4문장\n댓글: @아이디1 | 현실적인 네티즌/팬 댓글\n댓글: @아이디2 | 현실적인 댓글\n댓글: @아이디3 | 현실적인 댓글\n[/미디어]`,
+          `(기사·카페·유튜브·SNS·문자 화면을 보여줄 때 포함 — 반드시 [/미디어]로 닫고 줄바꿈 후 다음 [화자이름] 대사를 쓸 것):\n[미디어:기사]\n제목: 구체적이고 현실적인 헤드라인\n출처: 매체명/게시판/채널 · 조회수·시간\n본문: 실제 기사·게시글·영상 내용 2~4문장\n댓글: @아이디1 | 현실적인 네티즌/팬 댓글\n댓글: @아이디2 | 현실적인 댓글\n댓글: @아이디3 | 현실적인 댓글\n[/미디어]`,
           needSns && !mediaRequested ? `필요 시 맨 아래에 [SNS] @아이디 | 짧은 실시간 팬 댓글 (2~3줄)` : '',
           `맨 마지막 줄에 딱 한 줄: [속마음] 지금 캐릭터가 겉으로 못 꺼낸 솔직한 속마음 한 문장`
         ].filter(Boolean).join('\n');
