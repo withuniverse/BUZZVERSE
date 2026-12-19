@@ -4370,7 +4370,10 @@
         if (blocks.length === 0 && !sceneText) return null;
 
         const dialogues = blocks.map(b => {
-          const rawSpeaker = b.speaker.replace(/[\[\]]/g, '').trim();
+          let rawSpeaker = b.speaker.replace(/[\[\]]/g, '').trim();
+          if (/^(?:화자이름|화자|캐릭터이름|캐릭터|상대방|이름)$/.test(rawSpeaker)) {
+            rawSpeaker = (all && all[0]) ? all[0].name : (char.name || '캐릭터');
+          }
           const parenMatch = rawSpeaker.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
           const spClean = (parenMatch ? parenMatch[1] : rawSpeaker).replace(/[\[\]]/g, '').trim();
           const spParenRole = parenMatch ? parenMatch[2].trim() : '';
@@ -4665,21 +4668,25 @@
           || (all || []).some(p => p && p.name && (userMsg || '').includes(p.name))
           || /(불러|전화|카톡|문자|연락해|만나러|찾아가|말을\s*걸|물어봤|대답했|들어왔|다가왔)/.test(userMsg || '');
         const isSoloScene = hasExplicitSoloCue && !hasDirectOtherMention && !(opts && opts.isContinue);
-        const publicSceneShift = !isSoloScene && /(카페|식당|편의점|학교|교실|복도|옥상|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔|로비|콘서트|객석|길거리|버스|지하철|술집|포차|클럽|헬스장|병원|백화점|연습실|녹음실|촬영장|주차장)/.test(userMsg || '');
+        const recentSceneHint = (chatData.messages || []).slice(-2).map(m => `${(m.structured && m.structured.scene) || ''} ${m.text || ''}`).join(' ');
+        const placeAndSceneCtx = `${(chatData.worldClock && chatData.worldClock.place) || ''} ${userMsg || ''} ${recentSceneHint}`;
+        const isPrivateSpace = /(우리\s*집|자취방|내\s*방|침실|거실|안방|집\s*안|집에서|집으로|신혼집|숙소|기숙사|호텔\s*방|객실|차\s*안|승합차|밴\s*안|화장실|욕실|개인\s*방|옥탑방|원룸|오피스텔|아파트|침대|소파|방안)/.test(placeAndSceneCtx);
+        const isPublicSpace = !isPrivateSpace && /(카페|식당|편의점|학교|교실|복도|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔\s*로비|로비|콘서트|객석|길거리|버스|지하철|술집|포차|백화점|촬영장|백스테이지|현장|행사장)/.test(placeAndSceneCtx);
+        const isLateNight = Boolean(chatData.worldClock && (chatData.worldClock.timeMinutes >= 23 * 60 || chatData.worldClock.timeMinutes < 6 * 60));
         const qCfg = chatData.qualityConfig || { pacing: 'novel', proactivity: 'balanced', creativity: 'standard', realismMode: 'balanced', antiCliche: true, pinnedFacts: [] };
-        const npcCooldown = qCfg.proactivity === 'chaotic' ? 2 : (qCfg.proactivity === 'passive' ? 6 : 3);
-        const alertCooldown = qCfg.proactivity === 'chaotic' ? 3 : (qCfg.proactivity === 'passive' ? 7 : 4);
+        const npcCooldown = qCfg.proactivity === 'chaotic' ? 6 : (qCfg.proactivity === 'passive' ? 14 : 9);
+        const alertCooldown = qCfg.proactivity === 'chaotic' ? 5 : (qCfg.proactivity === 'passive' ? 10 : 7);
         const turnsSinceSpontaneous = turnCount - (chatData.lastSpontaneousNpcTurn || 0);
-        const triggerSpontaneousNpc = !isSoloScene && !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= npcCooldown || (publicSceneShift && turnsSinceSpontaneous >= Math.max(2, npcCooldown - 1)));
+        const triggerSpontaneousNpc = !isSoloScene && !isPrivateSpace && !isLateNight && isPublicSpace && !activeNpcTrigger && !(opts && opts.isContinue)
+          && turnCount >= 5 && turnsSinceSpontaneous >= npcCooldown && Math.random() < 0.45;
         if (triggerSpontaneousNpc) chatData.lastSpontaneousNpcTurn = turnCount;
 
-        const recentSceneHint = (chatData.messages || []).slice(-2).map(m => m.text || '').join(' ');
         const freshNpcSeed = (!isSoloScene && (activeNpcTrigger || triggerSpontaneousNpc))
           ? generateRandomNpcSeed(chatData, `${(chatData.worldClock && chatData.worldClock.place) || ''} ${userMsg || ''} ${recentSceneHint} ${sc.place || ''}`)
           : null;
         const bannedRepeatNpcs = (chatData.roomNpcs || []).map(n => n.name).filter(Boolean);
         const turnsSincePhoneAlert = turnCount - (chatData.lastPhoneAlertTurn || 0);
-        const triggerPhoneAlert = !isSoloScene && !(opts && opts.isContinue) && turnCount >= 3 && turnsSincePhoneAlert >= alertCooldown && !chatData.pendingPhoneAlert;
+        const triggerPhoneAlert = !isSoloScene && !(opts && opts.isContinue) && turnCount >= 5 && turnsSincePhoneAlert >= alertCooldown && !chatData.pendingPhoneAlert;
         if (triggerPhoneAlert) chatData.lastPhoneAlertTurn = turnCount;
 
         const recentCliches = qCfg.antiCliche ? detectRecentCliches(chatData) : [];
@@ -4766,7 +4773,7 @@
           `[몰입감·장면 묘사·티키타카 핵심 규칙]:`,
           isSoloScene
             ? `[🚨 최우선 절대 규칙 — 단독 씬(혼자 있는 상황)]: 지금 ${u}은(는) 아무도 없는 공간에서 혼자 행동·연습·생각하고 있다! 절대 다른 캐릭터(메인 아이돌 포함)나 매니저·스태프·NPC가 갑자기 문을 열고 들어오거나 말을 걸지 마라! 화자 태그([이름])와 대사("...")를 일절 넣지 말고, 오직 [장면] 태그 아래에 4~7문장의 밀도 있고 영화 같은 감각적 장면 묘사(조명, 정적, 거친 숨소리, 땀방울, 거울·창문에 비친 눈빛, 발소리, 내면의 집착과 긴장감 등)만 생생하게 작성하라.`
-            : `1. [🎬 대사 전 장면 묘사 필수]: 사람들이 말하기 전에 **반드시 맨 첫 줄에 [장면] 태그**로 현재 공간의 분위기·조명·소리·공기·인물들의 거리감과 표정 변화를 2~3문장으로 풍부하게 묘사한 뒤, 줄바꿈하고 [화자이름] 대사를 시작하라! (매 턴 똑같은 장소 설명을 복붙하지 말고, 직전 행동으로 달라진 현장 디테일과 감정적 공기를 웹소설처럼 섬세하게 그려라.)`,
+            : `1. [🎬 대사 전 장면 묘사 필수]: 사람들이 말하기 전에 **반드시 맨 첫 줄에 [장면] 태그**로 현재 공간의 분위기·조명·소리·공기·인물들의 거리감과 표정 변화를 2~3문장으로 풍부하게 묘사한 뒤, 줄바꿈하고 [${(all && all[0]) ? all[0].name : char.name}]처럼 실제 인물 이름 태그로 대사를 시작하라! (절대 '[화자이름]'이라는 글자를 그대로 쓰지 마라.)`,
           `2. 대화를 계속하고 싶게 만드는 '감정적 훅(Hook)'을 넣어라. 단순히 받아치기만 하지 말고, 캐릭터만의 속내·장난스러운 도발·은근한 질투·작은 비밀·되묻는 질문으로 ${u}의 다음 반응을 끌어내라.`,
           `3. 물리적 거리·공간(무대 위 vs 객석 등)과 직전 대화의 인과관계를 반드시 지켜라. 뜬금없는 과장 비유나 장소 설명문을 입으로 읊는 말투는 절대 금지한다.`,
           `4. 한/영 오타가 있어도 의도한 한국어로 자연스럽게 이해하고, ${isGroup ? '단체방에서는 모든 멤버가 똑같은 리듬으로 칭찬하지 말고 2~4명이 각기 다른 감정 온도·길이로 자연스럽게 티키타카하라.' : '1:1에서는 지문과 대사를 자연스럽게 섞어 2~4문단 호흡으로 밀도 있게 답하라.'}`,
@@ -4792,7 +4799,7 @@
             return `[🌐 멀티버스 소문 크로스오버 — 다른 대화방에서 퍼진 최신 이슈]: ${otherRumors.map(r => `[${r.who}/${r.place}] ${r.summary}`).join(' / ')} — 자연스러운 타이밍에 "${u}님, 어제 다른 곳에서 난리 났던 그 일 맞죠?"처럼 세계관이 연결된 듯 반응하라!`;
           })(),
           activeNpcTrigger ? `[🚨 최우선 필수 지시 — 제3자 NPC("${activeNpcTrigger}") 직접 등장 및 발화]:\n방금 사용자가 "${activeNpcTrigger}"(을)를 장면에 등장시켰거나 직접 말을 걸었다!\n1. 반드시 첫 번째 화자를 [${freshNpcSeed ? `${freshNpcSeed.name}(${activeNpcTrigger})` : activeNpcTrigger}] 형식으로 열어(이미 대화방에 있던 인물이면 그 이름 유지), 살아있는 구어체 대사(*등장 이유와 행동 지문* "대사")로 ${u}에게 **직접** 대답하라! ('친구1', '직원A' 같은 가명 금지)\n2. 메인 캐릭터(${all.map(p => p.name).join(', ')})만 말하고 "${activeNpcTrigger}"를 무시하는 것은 절대 금지다. 메인 캐릭터가 물리적으로 떨어진 곳에 있다면 이번 턴은 이 NPC가 메인으로 대답하라.\n3. 처음 등장한 인물이라면 맨 아래 새 줄에 [신규NPC: ${freshNpcSeed ? freshNpcSeed.name : '실명'} | ${activeNpcTrigger} | ${freshNpcSeed ? freshNpcSeed.trait : '성격 한줄'}]을 남겨라.` : '',
-          triggerSpontaneousNpc && freshNpcSeed ? `[🎭 살아있는 세계관 — 완전히 새로운 랜덤 NPC 깜짝 등장]:\n이번 턴은 세계관에 생동감을 더하기 위해 아래 **랜덤 배정된 완전히 새로운 NPC 1명**이 자연스럽게 장면에 등장해 왜 나타났는지 행동(*지문*)과 구어체 대사("...")로 말을 걸게 하라!\n- 이번 턴 신규 NPC 배정: 이름 **${freshNpcSeed.name}** / 직업·소속 **${freshNpcSeed.role}** / 성격 **${freshNpcSeed.trait}**\n- 화자 태그: [${freshNpcSeed.name}(${freshNpcSeed.role})]\n${bannedRepeatNpcs.length ? `- ⛔ 절대 재등장 금지(이미 다른 장면에서 나온 인물): ${bannedRepeatNpcs.join(', ')} — 절대 같은 사람·같은 직업을 또 등장시키지 마라!\n` : ''}- 응답 맨 아래 새 줄에 반드시 [신규NPC: ${freshNpcSeed.name} | ${freshNpcSeed.role} | ${freshNpcSeed.trait}]을 남겨라.` : '',
+          triggerSpontaneousNpc && freshNpcSeed ? `[🎭 가끔 등장하는 현장 NPC 1명]:\n이번 턴은 공개된 장소이므로 아래 NPC 1명이 상황에 어울리게 잠시 등장할 수 있다:\n- 이름 **${freshNpcSeed.name}** / 역할 **${freshNpcSeed.role}** / 성격 **${freshNpcSeed.trait}**\n- 화자 태그: [${freshNpcSeed.name}(${freshNpcSeed.role})]\n${bannedRepeatNpcs.length ? `- ⛔ 재등장 금지: ${bannedRepeatNpcs.join(', ')}\n` : ''}- 응답 맨 아래에 [신규NPC: ${freshNpcSeed.name} | ${freshNpcSeed.role} | ${freshNpcSeed.trait}]을 남겨라.` : (isPrivateSpace && !activeNpcTrigger ? `[🏠 사적 공간 — 외부 NPC 등장 절대 금지]: 현재 장소("${chatData.worldClock.place}")는 집·거실·방·숙소·차 안 같은 사적인 공간이다! 사용자가 직접 누군가를 초대하거나 문을 열어주지 않은 이상, 낯선 제3자나 외부 NPC(포토그래퍼·기자·스태프·행인 등)가 갑자기 공간 안에 나타나는 비현실적 전개는 절대 금지한다!` : (!activeNpcTrigger ? `[👥 등장인물 집중 규칙]: 이번 턴에는 사용자가 새 인물을 부르지 않았으므로, 억지로 새로운 제3자 NPC를 끼워 넣지 말고 현재 장면에 있는 인물(${all.map(p => p.name).join(', ')})과의 대화·감정선에만 집중하라.` : '')),
           triggerPhoneAlert ? `[📲 돌발 폰 알림 연출(이번 턴 필수)]: 대화 흐름 끝에 긴장감·재미를 확 올리는 실시간 전화나 카톡 알림을 딱 1건 발생시켜라! 응답 맨 아래 새 줄에 [알림:전화 | 발신자(소속사 매니저 또는 멤버 이름) | 긴급/흥미로운 한 줄 내용] 또는 [알림:카톡 | 발신자 | 한 줄 내용] 형식으로 남겨라.` : '',
           (turnCount >= 3 && !chatData.userReputation) ? `[🏆 별명 부여]: ${u}의 지금까지 대화 스타일을 보고 센스 있는 세계관 별명을 지어 응답 맨 아래 새 줄에 [평판: 별명(12자 이내)]을 남겨라.` : '',
           `[출력 형식 — JSON 금지, 아래 텍스트 형식만 출력 (아티스트 화자 태그는 반드시 [안유진]처럼 순수 이름만 쓰고 [~하며 웃는 안유진]처럼 대괄호 안에 행동 묘사 금지! **[이름]**·[[이름]] 금지! 현재 장소("${chatData.worldClock.place}")와 전혀 어울리지 않는 엉뚱한 직업·배경의 NPC 등장 절대 금지! 대사·행동 없이 [신규NPC] 태그만 끝에 붙이는 것도 금지)]:`,
@@ -4800,7 +4807,7 @@
             ? `[장면] 아무도 없는 공간의 공기·조명·소리·움직임·감정의 결을 4~7문장으로 영화처럼 깊이 묘사 (화자 태그 [이름] 및 대사 금지!)`
             : (activeNpcTrigger
                 ? `[장면] 지금 현장의 공기·조명·시선·거리감 변화 2~3문장\n[${activeNpcTrigger}] *표정·행동 지문* "구어체 대사" (필요 시 줄바꿈 후 다른 화자 [이름] 이어서 작성)`
-                : `[장면] 지금 현장의 공기·조명·소리·인물들의 움직임 2~3문장\n[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`),
+                : `[장면] 지금 현장의 공기·조명·소리·인물들의 움직임 2~3문장\n[${(all && all[0]) ? all[0].name : char.name}] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`),
           `(기사·카페·유튜브·SNS·문자 화면을 보여줄 때 포함 — 반드시 [/미디어]로 닫고 줄바꿈 후 다음 [화자이름] 대사를 쓸 것):\n[미디어:기사]\n제목: 구체적이고 현실적인 헤드라인\n출처: 매체명/게시판/채널 · 조회수·시간\n본문: 실제 기사·게시글·영상 내용 2~4문장\n댓글: @아이디1 | 현실적인 네티즌/팬 댓글\n댓글: @아이디2 | 현실적인 댓글\n댓글: @아이디3 | 현실적인 댓글\n[/미디어]`,
           needSns && !mediaRequested ? `필요 시 맨 아래에 [SNS] [플랫폼] @아이디 | 짧은 실시간 반응 (플랫폼: 트위터/인스타/스레드/유튜브/인스타공식/트위터공식 등 다양하게 2~4줄)` : '',
           isSoloScene ? '' : `맨 마지막 줄에 딱 한 줄: [속마음] 지금 캐릭터가 겉으로 못 꺼낸 솔직한 속마음 한 문장`
