@@ -3290,24 +3290,122 @@
         return `Day ${wc.day || 1} · ${period} ${hh}:${mm}`;
       }
 
+      function syncWorldClockFromText(wc, text) {
+        if (!wc || !text) return false;
+        const t = String(text);
+        const prevDay = wc.day || 1;
+        const prevMins = typeof wc.timeMinutes === 'number' ? wc.timeMinutes : (21 * 60 + 20);
+        let dayDelta = 0;
+        let explicitSync = false;
+
+        // 1) Explicit day jumps (avoid matching future-tense "내일 있을 일")
+        const nDaysM = t.match(/(\d{1,2})\s*일\s*(?:뒤|후|지나)/);
+        if (nDaysM) dayDelta = Math.max(1, parseInt(nDaysM[1], 10));
+        else if (/(?:일주일|1주일|한\s*주)\s*(?:뒤|후|지나)/.test(t)) dayDelta = 7;
+        else if (/사흘\s*(?:뒤|후|지나)/.test(t)) dayDelta = 3;
+        else if (/이틀\s*(?:뒤|후|지나)/.test(t)) dayDelta = 2;
+        else if (/(?:다음\s*날|이튿날)/.test(t) || /내일\s*(?:새벽|아침|오전|점심|오후|저녁|밤|자정|정오|\d{1,2}\s*시|이\s*되|부터)/.test(t)) dayDelta = 1;
+
+        // 2) Explicit clock time: "새벽 3시", "오전 9시 30분", "오후 2시 반", "14:30"
+        let parsedMins = null;
+        const hmMatch = t.match(/(?:(새벽|아침|오전|낮|점심|오후|저녁|밤|한밤중)\s*)?(\d{1,2})\s*:\s*(\d{2})/);
+        const koTimeMatch = t.match(/(?:(새벽|아침|오전|낮|점심|오후|저녁|밤|한밤중)\s*)?(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?/);
+        const timeMatch = koTimeMatch || hmMatch;
+        if (timeMatch) {
+          const period = (timeMatch[1] || '').trim();
+          let h = parseInt(timeMatch[2], 10);
+          let m = koTimeMatch
+            ? (timeMatch[3] ? parseInt(timeMatch[3], 10) : (timeMatch[4] ? 30 : 0))
+            : parseInt(timeMatch[3], 10);
+          if (!isNaN(h) && h >= 0 && h <= 24 && !isNaN(m) && m >= 0 && m < 60) {
+            if (h === 24) h = 0;
+            if (period === '새벽' || period === '한밤중' || period === '오전' || period === '아침') {
+              if (h === 12) h = 0;
+            } else if (period === '오후' || period === '저녁' || period === '밤') {
+              if (h >= 1 && h <= 11) h += 12;
+              else if (h === 12 && period === '밤') h = 0;
+            } else if (period === '낮' || period === '점심') {
+              if (h >= 1 && h <= 6) h += 12;
+            }
+            parsedMins = (h % 24) * 60 + m;
+          }
+        } else if (/자정/.test(t)) {
+          parsedMins = 0;
+        } else if (/정오/.test(t)) {
+          parsedMins = 12 * 60;
+        }
+
+        // 3) Period-only time jump (e.g. "다음날 아침", "새벽에", "저녁이 되어", "밤이 깊어")
+        if (parsedMins === null) {
+          const periodCue = dayDelta > 0 || /(?:이\s*되|가\s*되|무렵|깊어|부터|에\s*나와|에\s*일어나|까지)/.test(t);
+          if (periodCue) {
+            if (/새벽/.test(t)) parsedMins = 3 * 60;
+            else if (/아침/.test(t)) parsedMins = 8 * 60 + 30;
+            else if (/오전/.test(t)) parsedMins = 10 * 60;
+            else if (/점심/.test(t)) parsedMins = 12 * 60 + 30;
+            else if (/오후/.test(t)) parsedMins = 15 * 60;
+            else if (/해\s*질\s*녘|노을/.test(t)) parsedMins = 18 * 60;
+            else if (/저녁/.test(t)) parsedMins = 19 * 60 + 30;
+            else if (/한밤중|밤/.test(t)) parsedMins = 22 * 60;
+          }
+        }
+
+        // 4) Relative duration jump (e.g. "2시간 뒤", "한 시간 반 후", "30분 뒤")
+        let relDeltaMins = 0;
+        if (parsedMins === null && dayDelta === 0) {
+          const koNumMap = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '여섯': 6, '일곱': 7, '여덟': 8 };
+          const relHrNum = t.match(/(\d{1,2})\s*시간\s*(반\s*)?(?:뒤|후|지나|흘러)/);
+          const relHrKo = t.match(/(한|두|세|네|다섯|여섯|일곱|여덟)\s*시간\s*(반\s*)?(?:뒤|후|지나|흘러)/);
+          const relMin = t.match(/(\d{1,3})\s*분\s*(?:뒤|후|지나|흘러)/);
+          if (relHrNum) relDeltaMins = parseInt(relHrNum[1], 10) * 60 + (relHrNum[2] ? 30 : 0);
+          else if (relHrKo) relDeltaMins = (koNumMap[relHrKo[1]] || 1) * 60 + (relHrKo[2] ? 30 : 0);
+          else if (/반\s*시간\s*(?:뒤|후|지나|흘러)/.test(t)) relDeltaMins = 30;
+          else if (relMin) relDeltaMins = parseInt(relMin[1], 10);
+        }
+
+        if (dayDelta > 0) {
+          wc.day = prevDay + dayDelta;
+          wc.timeMinutes = parsedMins !== null ? parsedMins : (8 * 60 + 30);
+          if (dayDelta === 1 && wc.nextSchedule && /^내일\s+/.test(wc.nextSchedule)) {
+            wc.nextSchedule = wc.nextSchedule.replace(/^내일\s+/, '오늘 ');
+          } else {
+            wc.nextSchedule = SCHEDULE_PRESETS[Math.floor(Math.random() * SCHEDULE_PRESETS.length)];
+          }
+          explicitSync = true;
+        } else if (parsedMins !== null) {
+          // If user names an early-morning hour while currently late at night (e.g. 22:30 -> 새벽 3시), roll to next day
+          if (parsedMins < prevMins && prevMins >= 18 * 60 && parsedMins < 12 * 60) {
+            wc.day = prevDay + 1;
+            if (wc.nextSchedule && /^내일\s+/.test(wc.nextSchedule)) {
+              wc.nextSchedule = wc.nextSchedule.replace(/^내일\s+/, '오늘 ');
+            }
+          }
+          wc.timeMinutes = parsedMins;
+          explicitSync = true;
+        } else if (relDeltaMins > 0) {
+          wc.timeMinutes = prevMins + relDeltaMins;
+          if (wc.timeMinutes >= 1440) {
+            wc.day = prevDay + Math.floor(wc.timeMinutes / 1440);
+            wc.timeMinutes = wc.timeMinutes % 1440;
+          }
+          explicitSync = true;
+        }
+        return explicitSync;
+      }
+
       function advanceWorldOnUserMsg(chatData, cleanText, preAnalysis, sc) {
         ensureLivingWorldState(chatData, sc);
         const wc = chatData.worldClock;
         const t = String(cleanText || '');
-        if (/다음\s*날\s*아침|내일\s*아침/.test(t)) {
-          wc.day = (wc.day || 1) + 1;
-          wc.timeMinutes = 8 * 60 + 30;
-          wc.nextSchedule = SCHEDULE_PRESETS[Math.floor(Math.random() * SCHEDULE_PRESETS.length)];
-        } else if (/1시간\s*뒤|한\s*시간\s*뒤/.test(t)) {
-          wc.timeMinutes += 60;
-        } else if (/저녁|밤이\s*되/.test(t) && wc.timeMinutes < 18 * 60) {
-          wc.timeMinutes = 20 * 60 + 15;
-        } else {
+        const syncedExplicitly = syncWorldClockFromText(wc, t);
+        if (!syncedExplicitly) {
           wc.timeMinutes += 8 + (t.length % 10);
-        }
-        if (wc.timeMinutes >= 1440) {
-          wc.day = (wc.day || 1) + Math.floor(wc.timeMinutes / 1440);
-          wc.timeMinutes = wc.timeMinutes % 1440;
+          if (wc.timeMinutes >= 1440) {
+            wc.day = (wc.day || 1) + Math.floor(wc.timeMinutes / 1440);
+            wc.timeMinutes = wc.timeMinutes % 1440;
+          }
+        } else if (typeof showToast === 'function') {
+          showToast(`🕒 시간 동기화: ${formatWorldClock(wc)}`);
         }
         const placeM = t.match(/(성수동[^,.!?]{0,10}|한강공원|콘서트장|객석|대기실|연습실|녹음실|김치찌개집|식당|카페|편의점|옥상|교실|학교|숙소|호텔|공항|차\s*안|백스테이지|포차|술집)/);
         if (placeM && placeM[1]) wc.place = placeM[1].trim();
