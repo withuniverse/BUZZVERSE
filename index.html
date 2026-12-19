@@ -4017,7 +4017,8 @@
         }
       }
 
-      function parseFreeFlowRP(rawText, all, char, chatData) {
+      function parseFreeFlowRP(rawText, all, char, chatData, parseOpts = {}) {
+        const soloMode = Boolean(parseOpts && parseOpts.isSoloScene);
         rawText = enforceUserNameSpelling(rawText, (state.persona && state.persona.name) || '운철');
         let working = String(rawText || '').replace(/\r\n/g, '\n');
         const mediaCards = [];
@@ -4064,7 +4065,7 @@
 
         // Pass 2: Fallback for unclosed [미디어:유형] blocks (stops only at system tags or known participant speaker tags, never [속보]/[단독])
         const knownNames = (all || []).map(p => p.name).filter(Boolean).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-        const stopTagAlternation = ['속마음', 'SNS', '신규NPC', '직업갱신', '팀결성', '배경', ...knownNames].join('|');
+        const stopTagAlternation = ['속마음', 'SNS', '신규NPC', '직업갱신', '팀결성', '배경', '장면', ...knownNames].join('|');
         const unclosedMediaRe = new RegExp('\\[미디어(?:\\s*[:：\\-]\\s*([^\\]]+))?\\]([\\s\\S]*?)(?=\\n\\[(?:' + stopTagAlternation + ')(?:\\]|[:：\\-])|$)', 'gi');
         working = working.replace(unclosedMediaRe, (full, mType, inner) => {
           pushParsedMediaBlock(mType, inner);
@@ -4084,7 +4085,7 @@
         });
 
         // Pass 3: Strip any stray closing tags like [/미디어], [/기사], [/속마음], [/SNS] so they NEVER become speaker badges
-        working = working.replace(/\[\/(?:미디어|기사|SNS|속마음|배경|화면)[^\]]*\]\s*/gi, '');
+        working = working.replace(/\[\/(?:미디어|기사|SNS|속마음|배경|장면|화면)[^\]]*\]\s*/gi, '');
 
         const lines = working.split('\n');
         let innerThought = '';
@@ -4200,18 +4201,31 @@
           bodyLines.push(t);
         }
 
-        // Group body into speaker blocks: [이름] or [이름(학교·직업)] (normalizing **[이름]** and [[이름]])
-        const nonSpeakerTagRe = /^(?:\/|속보|단독|긴급|실시간|공식|포토|영상|종합|속마음|SNS|미디어|배경|화면|신규NPC|직업갱신|팀결성)/i;
+        // Group body into [장면]/[배경] prose + speaker blocks: [이름] or [이름(학교·직업)]
+        const nonSpeakerTagRe = /^(?:\/|속보|단독|긴급|실시간|공식|포토|영상|종합|속마음|SNS|미디어|배경|장면|화면|신규NPC|직업갱신|팀결성)/i;
+        const sceneLines = [];
         const blocks = [];
         let current = null;
+        let inSceneSection = false;
         for (const rawBodyLine of bodyLines) {
-          if (!rawBodyLine) continue;
-          // Normalize markdown bold/italic wrappers and double brackets around speaker tags
+          if (!rawBodyLine) {
+            if (inSceneSection && sceneLines.length > 0 && sceneLines[sceneLines.length - 1] !== '') sceneLines.push('');
+            continue;
+          }
+          // Normalize markdown bold/italic wrappers and double brackets around tags
           let line = rawBodyLine
             .replace(/^\*{1,2}\s*(\[+[^\]]+\]+)\s*\*{1,2}\s*/, '$1 ')
             .replace(/^\[+\s*([^\]]{1,55}?)\s*\]+\s*/, '[$1] ');
+          const sceneTagMatch = line.match(/^\[(?:장면|배경|장면\s*묘사|배경\s*묘사)\]\s*:?\s*(.*)$/i);
+          if (sceneTagMatch) {
+            inSceneSection = true;
+            const scContent = sceneTagMatch[1].trim();
+            if (scContent) sceneLines.push(scContent);
+            continue;
+          }
           const spMatch = line.match(/^\[([^\]]{1,55})\]\s*(.*)$/);
-          if (spMatch && !nonSpeakerTagRe.test(spMatch[1].trim())) {
+          if (spMatch && !nonSpeakerTagRe.test(spMatch[1].trim()) && !soloMode) {
+            inSceneSection = false;
             const spNameClean = spMatch[1].replace(/[\[\]]/g, '').trim();
             let spContent = spMatch[2].trim();
             // Strip accidental duplicate leading [이름] in content
@@ -4219,9 +4233,13 @@
             if (current) blocks.push(current);
             current = { speaker: spNameClean, content: spContent };
           } else {
-            const cleanedLine = (spMatch && spMatch[1].trim().startsWith('/')) ? spMatch[2].trim() : rawBodyLine;
+            const cleanedLine = (spMatch && spMatch[1].trim().startsWith('/'))
+              ? spMatch[2].trim()
+              : (spMatch && soloMode ? spMatch[2].trim() : rawBodyLine);
             if (!cleanedLine) continue;
-            if (!current) {
+            if (soloMode || inSceneSection || (!current && !/"[^"]+"/.test(cleanedLine) && !/“[^”]+”/.test(cleanedLine))) {
+              sceneLines.push(cleanedLine.replace(/^\*+|\*+$/g, '').trim());
+            } else if (!current) {
               const fallbackSpeaker = (all && all[0]) ? all[0].name : (char.name || '캐릭터');
               current = { speaker: fallbackSpeaker, content: cleanedLine };
             } else {
@@ -4230,7 +4248,8 @@
           }
         }
         if (current) blocks.push(current);
-        if (blocks.length === 0) return null;
+        const sceneText = sceneLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (blocks.length === 0 && !sceneText) return null;
 
         const dialogues = blocks.map(b => {
           const rawSpeaker = b.speaker.replace(/[\[\]]/g, '').trim();
@@ -4311,7 +4330,7 @@
           };
         }).filter(d => d.text || d.narration);
 
-        if (dialogues.length === 0) return null;
+        if (dialogues.length === 0 && !sceneText) return null;
 
         // Parse optional [SNS] lines
         let sns = null;
@@ -4328,15 +4347,17 @@
 
         // Lightweight mood badge from content
         const fullStr = rawText;
-        let emotionBadge = '💬 티키타카';
-        if (/심장|두근|설레|빨개|볼이|손을 잡|안아|사랑|좋아해/.test(fullStr)) emotionBadge = '💓 설렘';
-        else if (/질투|뾰로통|서운|화났|차가운|한숨|삐졌/.test(fullStr)) emotionBadge = '⚡ 묘한 긴장';
-        else if (/피식|키득|웃음|장난|놀리/.test(fullStr)) emotionBadge = '😆 장난·티키타카';
-        else if (/고마워|따뜻|위로|미안|괜찮아/.test(fullStr)) emotionBadge = '🌙 진심';
+        let emotionBadge = dialogues.length === 0 ? '🎬 단독 장면' : '💬 티키타카';
+        if (dialogues.length > 0) {
+          if (/심장|두근|설레|빨개|볼이|손을 잡|안아|사랑|좋아해/.test(fullStr)) emotionBadge = '💓 설렘';
+          else if (/질투|뾰로통|서운|화났|차가운|한숨|삐졌/.test(fullStr)) emotionBadge = '⚡ 묘한 긴장';
+          else if (/피식|키득|웃음|장난|놀리/.test(fullStr)) emotionBadge = '😆 장난·티키타카';
+          else if (/고마워|따뜻|위로|미안|괜찮아/.test(fullStr)) emotionBadge = '🌙 진심';
+        }
 
         return {
           emotionBadge,
-          scene: '',
+          scene: sceneText || '',
           emotion: innerThought || '',
           fanFeel: '',
           sns,
@@ -4344,7 +4365,8 @@
           dialogues,
           expected: '',
           suggestions: [],
-          isFreeFlow: true
+          isFreeFlow: true,
+          isSoloScene: Boolean(soloMode || dialogues.length === 0)
         };
       }
 
@@ -4520,21 +4542,26 @@
         };
         ensureLivingWorldState(chatData, sc);
         const activeNpcTrigger = detectActiveNpcTrigger(userMsg);
-        const publicSceneShift = /(카페|식당|편의점|학교|교실|복도|옥상|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔|로비|콘서트|객석|길거리|버스|지하철|술집|포차|클럽|헬스장|병원|백화점|연습실|녹음실|촬영장|주차장)/.test(userMsg || '');
+        const hasExplicitSoloCue = /(아무도\s*없|혼자(?:서|만|남아|\s|$)|홀로|단독으로|아무도\s*몰래|텅\s*빈|빈\s*(?:연습실|방|교실|복도|옥상|무대|강당|스튜디오|사무실|거실|숙소)|나\s*혼자|혼자\s*(?:연습|춤|노래|생각|앉아|걸어|누워|있었|남아|준비|기다리|울|쉬|먹|마시|보|읽|쓰))/.test(userMsg || '');
+        const hasDirectOtherMention = Boolean(activeNpcTrigger)
+          || (all || []).some(p => p && p.name && (userMsg || '').includes(p.name))
+          || /(불러|전화|카톡|문자|연락해|만나러|찾아가|말을\s*걸|물어봤|대답했|들어왔|다가왔)/.test(userMsg || '');
+        const isSoloScene = hasExplicitSoloCue && !hasDirectOtherMention && !(opts && opts.isContinue);
+        const publicSceneShift = !isSoloScene && /(카페|식당|편의점|학교|교실|복도|옥상|캠퍼스|강의실|회사|사무실|회의실|방송국|대기실|공항|호텔|로비|콘서트|객석|길거리|버스|지하철|술집|포차|클럽|헬스장|병원|백화점|연습실|녹음실|촬영장|주차장)/.test(userMsg || '');
         const qCfg = chatData.qualityConfig || { pacing: 'novel', proactivity: 'balanced', creativity: 'standard', realismMode: 'balanced', antiCliche: true, pinnedFacts: [] };
         const npcCooldown = qCfg.proactivity === 'chaotic' ? 2 : (qCfg.proactivity === 'passive' ? 6 : 3);
         const alertCooldown = qCfg.proactivity === 'chaotic' ? 3 : (qCfg.proactivity === 'passive' ? 7 : 4);
         const turnsSinceSpontaneous = turnCount - (chatData.lastSpontaneousNpcTurn || 0);
-        const triggerSpontaneousNpc = !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= npcCooldown || (publicSceneShift && turnsSinceSpontaneous >= Math.max(2, npcCooldown - 1)));
+        const triggerSpontaneousNpc = !isSoloScene && !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= npcCooldown || (publicSceneShift && turnsSinceSpontaneous >= Math.max(2, npcCooldown - 1)));
         if (triggerSpontaneousNpc) chatData.lastSpontaneousNpcTurn = turnCount;
 
         const recentSceneHint = (chatData.messages || []).slice(-2).map(m => m.text || '').join(' ');
-        const freshNpcSeed = (activeNpcTrigger || triggerSpontaneousNpc)
+        const freshNpcSeed = (!isSoloScene && (activeNpcTrigger || triggerSpontaneousNpc))
           ? generateRandomNpcSeed(chatData, `${(chatData.worldClock && chatData.worldClock.place) || ''} ${userMsg || ''} ${recentSceneHint} ${sc.place || ''}`)
           : null;
         const bannedRepeatNpcs = (chatData.roomNpcs || []).map(n => n.name).filter(Boolean);
         const turnsSincePhoneAlert = turnCount - (chatData.lastPhoneAlertTurn || 0);
-        const triggerPhoneAlert = !(opts && opts.isContinue) && turnCount >= 3 && turnsSincePhoneAlert >= alertCooldown && !chatData.pendingPhoneAlert;
+        const triggerPhoneAlert = !isSoloScene && !(opts && opts.isContinue) && turnCount >= 3 && turnsSincePhoneAlert >= alertCooldown && !chatData.pendingPhoneAlert;
         if (triggerPhoneAlert) chatData.lastPhoneAlertTurn = turnCount;
 
         const recentCliches = qCfg.antiCliche ? detectRecentCliches(chatData) : [];
@@ -4618,8 +4645,10 @@
           })(),
           newlySummoned && newlySummoned.length ? `[방금 합류]: ${newlySummoned.map(s => s.name).join(', ')}이(가) 자연스럽게 합류한다.` : '',
           directives && directives.length ? `[연출 지정]: ${directives.map(d => `${d.member.name}의 행동: "${d.actionText}"`).join(' / ')} — 반드시 해당 멤버 본인의 행동으로 묘사하라.` : '',
-          `[몰입감·티키타카 핵심 규칙]:`,
-          `1. 배경 설명을 매 턴 처음부터 다시 깔지 마라. 직전 말에 대한 즉각적인 표정·시선·숨결·행동(*별표 지문*)과 구어체 "대사"로 바로 이어가라.`,
+          `[몰입감·장면 묘사·티키타카 핵심 규칙]:`,
+          isSoloScene
+            ? `[🚨 최우선 절대 규칙 — 단독 씬(혼자 있는 상황)]: 지금 ${u}은(는) 아무도 없는 공간에서 혼자 행동·연습·생각하고 있다! 절대 다른 캐릭터(메인 아이돌 포함)나 매니저·스태프·NPC가 갑자기 문을 열고 들어오거나 말을 걸지 마라! 화자 태그([이름])와 대사("...")를 일절 넣지 말고, 오직 [장면] 태그 아래에 4~7문장의 밀도 있고 영화 같은 감각적 장면 묘사(조명, 정적, 거친 숨소리, 땀방울, 거울·창문에 비친 눈빛, 발소리, 내면의 집착과 긴장감 등)만 생생하게 작성하라.`
+            : `1. [🎬 대사 전 장면 묘사 필수]: 사람들이 말하기 전에 **반드시 맨 첫 줄에 [장면] 태그**로 현재 공간의 분위기·조명·소리·공기·인물들의 거리감과 표정 변화를 2~3문장으로 풍부하게 묘사한 뒤, 줄바꿈하고 [화자이름] 대사를 시작하라! (매 턴 똑같은 장소 설명을 복붙하지 말고, 직전 행동으로 달라진 현장 디테일과 감정적 공기를 웹소설처럼 섬세하게 그려라.)`,
           `2. 대화를 계속하고 싶게 만드는 '감정적 훅(Hook)'을 넣어라. 단순히 받아치기만 하지 말고, 캐릭터만의 속내·장난스러운 도발·은근한 질투·작은 비밀·되묻는 질문으로 ${u}의 다음 반응을 끌어내라.`,
           `3. 물리적 거리·공간(무대 위 vs 객석 등)과 직전 대화의 인과관계를 반드시 지켜라. 뜬금없는 과장 비유나 장소 설명문을 입으로 읊는 말투는 절대 금지한다.`,
           `4. 한/영 오타가 있어도 의도한 한국어로 자연스럽게 이해하고, ${isGroup ? '단체방에서는 모든 멤버가 똑같은 리듬으로 칭찬하지 말고 2~4명이 각기 다른 감정 온도·길이로 자연스럽게 티키타카하라.' : '1:1에서는 지문과 대사를 자연스럽게 섞어 2~4문단 호흡으로 밀도 있게 답하라.'}`,
@@ -4648,12 +4677,14 @@
           triggerPhoneAlert ? `[📲 돌발 폰 알림 연출(이번 턴 필수)]: 대화 흐름 끝에 긴장감·재미를 확 올리는 실시간 전화나 카톡 알림을 딱 1건 발생시켜라! 응답 맨 아래 새 줄에 [알림:전화 | 발신자(소속사 매니저 또는 멤버 이름) | 긴급/흥미로운 한 줄 내용] 또는 [알림:카톡 | 발신자 | 한 줄 내용] 형식으로 남겨라.` : '',
           (turnCount >= 3 && !chatData.userReputation) ? `[🏆 별명 부여]: ${u}의 지금까지 대화 스타일을 보고 센스 있는 세계관 별명을 지어 응답 맨 아래 새 줄에 [평판: 별명(12자 이내)]을 남겨라.` : '',
           `[출력 형식 — JSON 금지, 아래 텍스트 형식만 출력 (아티스트 화자 태그는 반드시 [안유진]처럼 순수 이름만 쓰고 [~하며 웃는 안유진]처럼 대괄호 안에 행동 묘사 금지! **[이름]**·[[이름]] 금지! 현재 장소("${chatData.worldClock.place}")와 전혀 어울리지 않는 엉뚱한 직업·배경의 NPC 등장 절대 금지! 대사·행동 없이 [신규NPC] 태그만 끝에 붙이는 것도 금지)]:`,
-          activeNpcTrigger
-            ? `[${activeNpcTrigger}] *표정·행동 지문* "구어체 대사" (필요 시 줄바꿈 후 다른 화자 [이름] 이어서 작성)`
-            : `[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`,
+          isSoloScene
+            ? `[장면] 아무도 없는 공간의 공기·조명·소리·움직임·감정의 결을 4~7문장으로 영화처럼 깊이 묘사 (화자 태그 [이름] 및 대사 금지!)`
+            : (activeNpcTrigger
+                ? `[장면] 지금 현장의 공기·조명·시선·거리감 변화 2~3문장\n[${activeNpcTrigger}] *표정·행동 지문* "구어체 대사" (필요 시 줄바꿈 후 다른 화자 [이름] 이어서 작성)`
+                : `[장면] 지금 현장의 공기·조명·소리·인물들의 움직임 2~3문장\n[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`),
           `(기사·카페·유튜브·SNS·문자 화면을 보여줄 때 포함 — 반드시 [/미디어]로 닫고 줄바꿈 후 다음 [화자이름] 대사를 쓸 것):\n[미디어:기사]\n제목: 구체적이고 현실적인 헤드라인\n출처: 매체명/게시판/채널 · 조회수·시간\n본문: 실제 기사·게시글·영상 내용 2~4문장\n댓글: @아이디1 | 현실적인 네티즌/팬 댓글\n댓글: @아이디2 | 현실적인 댓글\n댓글: @아이디3 | 현실적인 댓글\n[/미디어]`,
           needSns && !mediaRequested ? `필요 시 맨 아래에 [SNS] [플랫폼] @아이디 | 짧은 실시간 반응 (플랫폼: 트위터/인스타/스레드/유튜브/인스타공식/트위터공식 등 다양하게 2~4줄)` : '',
-          `맨 마지막 줄에 딱 한 줄: [속마음] 지금 캐릭터가 겉으로 못 꺼낸 솔직한 속마음 한 문장`
+          isSoloScene ? '' : `맨 마지막 줄에 딱 한 줄: [속마음] 지금 캐릭터가 겉으로 못 꺼낸 솔직한 속마음 한 문장`
         ].filter(Boolean).join('\n');
 
         // Full-fidelity 16-turn history including *narration* and "dialogue"
@@ -4746,7 +4777,7 @@
           }
 
           if (!raw.trim()) return null;
-          return parseFreeFlowRP(raw, all, char, chatData);
+          return parseFreeFlowRP(raw, all, char, chatData, { isSoloScene });
         } catch (e) {
           showToast(`Gemini API 오류(${e && e.message ? e.message : '연결 실패'}) — 내장 엔진으로 이어갑니다.`);
           return null;
@@ -5767,7 +5798,8 @@
                     ${kebabDropdown}
                   </div>
                 </div>
-                <div class="space-y-3">${msgBubbles}</div>
+                ${(s.scene && s.scene.trim() && (!(s.dialogues && s.dialogues.length) || s.isSoloScene)) ? `<div class="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 text-[13px] italic text-slate-200/90 leading-[1.85] whitespace-pre-line">${formatText(s.scene)}</div>` : ''}
+                ${msgBubbles ? `<div class="space-y-3">${msgBubbles}</div>` : ''}
                 ${mediaCardsHtml}
                 ${snsHtml}
                 ${branchChoicesHtml}
@@ -5808,7 +5840,12 @@
             }).join('');
 
             const sceneParaHtml = (s.scene && s.scene.trim())
-              ? `<p class="text-[13px] sm:text-sm italic text-slate-300/90 leading-[1.75]">${formatText(s.scene)}</p>`
+              ? `<div class="rounded-xl bg-white/[0.035] border border-white/[0.09] px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1.5">
+                  <div class="flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-slate-400">
+                    <span>🎬</span><span>${(s.isSoloScene || !(s.dialogues && s.dialogues.length)) ? '단독 장면 묘사' : '장면 묘사'}</span>
+                  </div>
+                  <p class="text-[13px] sm:text-[13.5px] italic text-slate-200/90 leading-[1.85] whitespace-pre-line">${formatText(s.scene)}</p>
+                </div>`
               : '';
             const hasMeta = Boolean((s.emotion && s.emotion.trim()) || (s.fanFeel && s.fanFeel.trim()) || (s.expected && s.expected.trim()));
             const metaSummaryLabel = (s.emotion && !s.fanFeel && !s.expected)
@@ -6160,7 +6197,7 @@
 
         const aiMsg = {
           id: 'a_' + Date.now(), role: 'assistant', structured,
-          text: structured.dialogues.map(d => `${d.speaker}: ${d.text}`).join('\n'),
+          text: (structured.dialogues && structured.dialogues.length > 0) ? structured.dialogues.map(d => `${d.speaker}: ${d.text}`).join('\n') : (structured.scene || ''),
           time: formatTime(new Date()), altIndex: 0
         };
         chatData.messages.push(aiMsg);
@@ -6196,7 +6233,7 @@
         if (!newStructured) newStructured = buildStructuredScene(char, prevUser ? prevUser.text : '', chatData, nextAlt, false);
 
         lastMsg.structured = newStructured;
-        lastMsg.text = newStructured.dialogues.map(d => `${d.speaker}: ${d.text}`).join('\n');
+        lastMsg.text = (newStructured.dialogues && newStructured.dialogues.length > 0) ? newStructured.dialogues.map(d => `${d.speaker}: ${d.text}`).join('\n') : (newStructured.scene || '');
         lastMsg.altIndex = nextAlt;
         lastMsg.time = formatTime(new Date());
         saveState();
@@ -6249,7 +6286,7 @@
 
         const aiMsg = {
           id: 'a_' + Date.now(), role: 'assistant', structured,
-          text: structured.dialogues.map(d => `${d.speaker}: ${d.text}`).join('\n'),
+          text: (structured.dialogues && structured.dialogues.length > 0) ? structured.dialogues.map(d => `${d.speaker}: ${d.text}`).join('\n') : (structured.scene || ''),
           time: formatTime(new Date()), altIndex: 0
         };
         chatData.messages.push(aiMsg);
