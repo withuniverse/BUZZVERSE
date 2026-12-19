@@ -3014,10 +3014,12 @@
         '서연','서윤','지우','하윤','하은','민서','지유','윤서','채원','수아','지아','다은','예은','소윤','유나','지민','예린','수빈','혜원','나연','소연','채영','가은','세아','아린','유주','현서','보미','다현','세빈'
       ];
       const NPC_ROLE_POOLS = {
-        school: ['서울예고 실용음악과 3학년','한림예고 연예과 2학년','건국대 건축학과 2학년','연세대 경영학과 3학년','고려대 미디어학부 복학생','홍익대 시각디자인과 4학년','중앙대 연극영화과 선배','경희대 포스트모던음악과 동기','성동고 3학년 같은 반 동창','대학교 동아리 후배'],
-        cafe_food: ['성수동 로스터리 카페 매니저','연남동 디저트샵 파티시에','성수동 24시 국밥집 사장님 아들','홍대 심야 포차 알바생','청담동 프라이빗 와인바 소믈리에','을지로 노포 삼겹살집 베테랑 직원','압구정 브런치 카페 헤드 바리스타','동네 편의점 야간 알바생','강남 심야 라멘집 셰프'],
-        entertainment: ['음악방송 카메라 감독','예능국 막내 조연출(FD)','연예부 수습기자','가요 담당 유튜브 30만 크리에이터','아이돌 전담 헤어샵 어시스턴트','청담동 메이크업 아티스트','소속사 A&R 신입사원','콘서트장 무대 음향 엔지니어','공연장 VIP 구역 안전요원','화보 촬영장 포토그래퍼 어시스턴트','연예기획사 홍보팀 대리','안무팀 댄서'],
-        office_city: ['판교 IT 스타트업 프론트엔드 개발자','여의도 증권사 애널리스트','광화문 대기업 전략기획팀 과장','성수동 독립서점 운영자','올리브영 성수점 직원','강남 필라테스 강사','신촌 대학병원 레지던트','한강공원 러닝 크루 총무','잠실 팝업스토어 현장 스태프','강남구 주상복합 보안팀 직원','고속터미널 꽃집 플로리스트','배달 플랫폼 야간 라이더','개인택시 베테랑 기사님','인천공항 라운지 리셉션 직원']
+        highschool: ['같은 반 짝꿍','옆반 3학년 학생','학교 학생회장','선도부 3학년 부장','방송부 2학년 후배','학교 체육 선생님','3학년 담임 선생님','교문 보안관 아저씨','학교 매점 이모님','보건실 선생님','운동부 주장 친구','등교하던 1학년 후배'],
+        university: ['같은 과 동기','과대표 선배','동아리 회장 선배','복학생 선배','학과 조교','학생회관 카페 알바생','도서관 옆자리 학생','전공 수업 팀플 조원'],
+        cafe_food: ['매장 매니저','카페 헤드 바리스타','홀 서빙 직원','주방 셰프','옆 테이블 단골 손님','디저트샵 파티시에','편의점 야간 알바생'],
+        entertainment: ['음악방송 카메라 감독','예능국 막내 조연출(FD)','연예부 수습기자','가요 담당 유튜브 크리에이터','아이돌 전담 헤어 스태프','메이크업 아티스트','소속사 A&R 신입사원','무대 음향 엔지니어','공연장 VIP 안전요원','화보 촬영장 포토그래퍼','연예기획사 홍보팀 대리','안무팀 댄서','소속사 로드매니저'],
+        transit_city: ['지하철 옆자리 승객','지나가던 대학생','한강 러닝 크루원','편의점 알바생','개인택시 베테랑 기사님','팝업스토어 현장 스태프','동네 독립서점 운영자','아파트 보안팀 직원','꽃집 플로리스트','배달 라이더'],
+        office: ['전략기획팀 과장','마케팅팀 대리','신입 인턴 사원','IT 개발팀 팀장','사내 카페 바리스타','빌딩 로비 안내 직원']
       };
       const NPC_TRAITS = [
         '눈치 빠르고 센스 있게 분위기를 읽는 성격',
@@ -3067,10 +3069,19 @@
 
         const ctx = String(contextText || '');
         let pool = [];
-        if (/학교|교실|복도|옥상|캠퍼스|강의실|동창|수업|대학생/.test(ctx)) pool = [...NPC_ROLE_POOLS.school, ...NPC_ROLE_POOLS.cafe_food];
-        else if (/카페|식당|밥|찌개|술집|포차|편의점|라멘|커피|치킨/.test(ctx)) pool = [...NPC_ROLE_POOLS.cafe_food, ...NPC_ROLE_POOLS.office_city];
-        else if (/콘서트|무대|대기실|방송국|연습실|녹음실|소속사|촬영|숙소|팬/.test(ctx)) pool = [...NPC_ROLE_POOLS.entertainment, ...NPC_ROLE_POOLS.cafe_food];
-        else pool = [...NPC_ROLE_POOLS.office_city, ...NPC_ROLE_POOLS.cafe_food, ...NPC_ROLE_POOLS.school, ...NPC_ROLE_POOLS.entertainment];
+        if (/고등|고교|교문|교복|매점|운동장|야자|담임|성수고|한림예고|서울예고|학교|교실|옥상/.test(ctx)) {
+          pool = [...NPC_ROLE_POOLS.highschool];
+        } else if (/캠퍼스|대학교|강의실|과방|학식|복학생|교수|대학생/.test(ctx)) {
+          pool = [...NPC_ROLE_POOLS.university];
+        } else if (/콘서트|무대|대기실|방송국|연습실|녹음실|소속사|촬영|숙소|백스테이지|SM|JYP|YG|스타쉽|하이브/.test(ctx)) {
+          pool = [...NPC_ROLE_POOLS.entertainment];
+        } else if (/카페|식당|밥|찌개|술집|포차|편의점|라멘|커피|치킨|삼겹살|와인바/.test(ctx)) {
+          pool = [...NPC_ROLE_POOLS.cafe_food];
+        } else if (/회사|사무실|회의실|출근|야근|직장|대표|팀장|과장/.test(ctx)) {
+          pool = [...NPC_ROLE_POOLS.office];
+        } else {
+          pool = [...NPC_ROLE_POOLS.transit_city];
+        }
 
         const freshPool = pool.filter(r => !usedRoles.has(r));
         const finalPool = freshPool.length > 0 ? freshPool : pool;
@@ -3502,9 +3513,25 @@
           const parenMatch = rawSpeaker.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
           const spClean = (parenMatch ? parenMatch[1] : rawSpeaker).replace(/[\[\]]/g, '').trim();
           const spParenRole = parenMatch ? parenMatch[2].trim() : '';
-          const matched = (all || []).find(p => p.name === rawSpeaker || p.name === spClean);
+          const npcSuffixGuard = /(매니저|팬|경호원|스태프|직원|친구|기자|동생|언니|오빠|형|엄마|아빠|대표|실장|팀장|감독|코디|선배|후배)$/;
+          let matched = (all || []).find(p => p.name === rawSpeaker || p.name === spClean);
+          let extraPrefixNarr = '';
+          if (!matched && !npcSuffixGuard.test(spClean)) {
+            // Check if speaker tag ends with or wraps a room participant or any K-POP idol (e.g. "옆에서 웃는 안유진")
+            const allKnownIdols = [
+              ...(all || []),
+              ...(typeof KPOP_GROUPS !== 'undefined' ? KPOP_GROUPS.flatMap(g => g.members || []) : [])
+            ];
+            matched = allKnownIdols.find(p => p && p.name && (
+              spClean.endsWith(p.name) ||
+              new RegExp('(?:^|[\\s·,])' + p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').test(spClean)
+            ));
+            if (matched && spClean !== matched.name) {
+              extraPrefixNarr = spClean.slice(0, spClean.lastIndexOf(matched.name)).trim();
+            }
+          }
           const isNpc = !matched;
-          const content = b.content.trim();
+          const content = extraPrefixNarr ? `*${extraPrefixNarr}* ${b.content.trim()}` : b.content.trim();
           let resolvedNpcRole = spParenRole || '현장 인물';
           let isNewNpc = false;
           if (isNpc && chatData && spClean && spClean.length <= 36) {
@@ -3776,8 +3803,9 @@
         const triggerSpontaneousNpc = !activeNpcTrigger && !(opts && opts.isContinue) && turnCount >= 2 && (turnsSinceSpontaneous >= npcCooldown || (publicSceneShift && turnsSinceSpontaneous >= Math.max(2, npcCooldown - 1)));
         if (triggerSpontaneousNpc) chatData.lastSpontaneousNpcTurn = turnCount;
 
+        const recentSceneHint = (chatData.messages || []).slice(-2).map(m => m.text || '').join(' ');
         const freshNpcSeed = (activeNpcTrigger || triggerSpontaneousNpc)
-          ? generateRandomNpcSeed(chatData, `${userMsg || ''} ${(chatData.worldClock && chatData.worldClock.place) || ''} ${sc.place || ''}`)
+          ? generateRandomNpcSeed(chatData, `${(chatData.worldClock && chatData.worldClock.place) || ''} ${userMsg || ''} ${recentSceneHint} ${sc.place || ''}`)
           : null;
         const bannedRepeatNpcs = (chatData.roomNpcs || []).map(n => n.name).filter(Boolean);
         const turnsSincePhoneAlert = turnCount - (chatData.lastPhoneAlertTurn || 0);
@@ -3879,7 +3907,7 @@
           triggerSpontaneousNpc && freshNpcSeed ? `[🎭 살아있는 세계관 — 완전히 새로운 랜덤 NPC 깜짝 등장]:\n이번 턴은 세계관에 생동감을 더하기 위해 아래 **랜덤 배정된 완전히 새로운 NPC 1명**이 자연스럽게 장면에 등장해 왜 나타났는지 행동(*지문*)과 구어체 대사("...")로 말을 걸게 하라!\n- 이번 턴 신규 NPC 배정: 이름 **${freshNpcSeed.name}** / 직업·소속 **${freshNpcSeed.role}** / 성격 **${freshNpcSeed.trait}**\n- 화자 태그: [${freshNpcSeed.name}(${freshNpcSeed.role})]\n${bannedRepeatNpcs.length ? `- ⛔ 절대 재등장 금지(이미 다른 장면에서 나온 인물): ${bannedRepeatNpcs.join(', ')} — 절대 같은 사람·같은 직업을 또 등장시키지 마라!\n` : ''}- 응답 맨 아래 새 줄에 반드시 [신규NPC: ${freshNpcSeed.name} | ${freshNpcSeed.role} | ${freshNpcSeed.trait}]을 남겨라.` : '',
           triggerPhoneAlert ? `[📲 돌발 폰 알림 연출(이번 턴 필수)]: 대화 흐름 끝에 긴장감·재미를 확 올리는 실시간 전화나 카톡 알림을 딱 1건 발생시켜라! 응답 맨 아래 새 줄에 [알림:전화 | 발신자(소속사 매니저 또는 멤버 이름) | 긴급/흥미로운 한 줄 내용] 또는 [알림:카톡 | 발신자 | 한 줄 내용] 형식으로 남겨라.` : '',
           (turnCount >= 3 && !chatData.userReputation) ? `[🏆 별명 부여]: ${u}의 지금까지 대화 스타일을 보고 센스 있는 세계관 별명을 지어 응답 맨 아래 새 줄에 [평판: 별명(12자 이내)]을 남겨라.` : '',
-          `[출력 형식 — JSON 금지, 아래 텍스트 형식만 출력 (화자 태그는 반드시 대괄호 한 겹 [이름]만 쓰고 **[이름]**·[[이름]] 금지! 대사·행동 없이 [신규NPC] 태그만 문장 끝에 붙이는 것은 절대 금지, NPC가 등장하면 반드시 왜 나타났는지 상황·행동(*지문*)과 대사("...")를 직접 묘사한 뒤 줄바꿈하여 마지막에 [신규NPC: 실명 | 학교·직업·소속 | 한줄특징]을 쓸 것)]:`,
+          `[출력 형식 — JSON 금지, 아래 텍스트 형식만 출력 (아티스트 화자 태그는 반드시 [안유진]처럼 순수 이름만 쓰고 [~하며 웃는 안유진]처럼 대괄호 안에 행동 묘사 금지! **[이름]**·[[이름]] 금지! 현재 장소("${chatData.worldClock.place}")와 전혀 어울리지 않는 엉뚱한 직업·배경의 NPC 등장 절대 금지! 대사·행동 없이 [신규NPC] 태그만 끝에 붙이는 것도 금지)]:`,
           activeNpcTrigger
             ? `[${activeNpcTrigger}] *표정·행동 지문* "구어체 대사" (필요 시 줄바꿈 후 다른 화자 [이름] 이어서 작성)`
             : `[화자이름] *표정·행동·숨결 지문* "구어체 대사" *이어지는 미세한 반응* "추가 대사"`,
