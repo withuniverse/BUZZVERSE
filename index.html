@@ -4632,6 +4632,8 @@
         const bodyLines = [];
 
         const pendingNewNpcs = [];
+        let inSnsBlock = false;
+        const snsPlatformLineRe = /^\[(?:트위터공식|인스타공식|스레드공식|유튜브공식|위버스공식|트위터|인스타|인스타그램|스레드|유튜브|위버스|틱톡|커뮤니티|더쿠|인스티즈|팬카페|카페|X|Twitter|Instagram|Threads|YouTube|Weverse)\]\s*(.+)$/i;
         for (const rawLine of lines) {
           let t = rawLine.trim();
           if (!t) { bodyLines.push(''); continue; }
@@ -4735,13 +4737,34 @@
             t = t.slice(0, inlineThought.index).trim();
             if (!t) continue;
           }
-          const snsMatch = t.match(/^\[SNS\]\s*:?\s*(.+)$/i);
-          if (snsMatch) { snsLines.push(snsMatch[1].trim()); continue; }
+          const snsMatch = t.match(/^\[SNS\]\s*:?\s*(.*)$/i);
+          if (snsMatch) {
+            inSnsBlock = true;
+            if (snsMatch[1] && snsMatch[1].trim()) snsLines.push(snsMatch[1].trim());
+            continue;
+          }
+          if (snsPlatformLineRe.test(t)) {
+            inSnsBlock = true;
+            snsLines.push(t);
+            continue;
+          }
+          if (inSnsBlock) {
+            if (/^\[(?!\s*(?:트위터|인스타|스레드|유튜브|위버스|틱톡|커뮤니티|더쿠|인스티즈|팬카페|카페|X|Twitter|Instagram|Threads|YouTube|Weverse))[^\]]{1,40}\]/.test(t)) {
+              inSnsBlock = false;
+            } else {
+              if (snsLines.length > 0 && !/^@/.test(t)) {
+                snsLines[snsLines.length - 1] += '\n' + t;
+              } else {
+                snsLines.push(t);
+              }
+              continue;
+            }
+          }
           bodyLines.push(t);
         }
 
         // Group body into [장면]/[배경] prose + speaker blocks: [이름] or [이름(학교·직업)]
-        const nonSpeakerTagRe = /^(?:\/|속보|단독|긴급|실시간|공식|포토|영상|종합|속마음|SNS|미디어|배경|장면|화면|신규NPC|직업갱신|팀결성)/i;
+        const nonSpeakerTagRe = /^(?:\/|속보|단독|긴급|실시간|공식|포토|영상|종합|속마음|SNS|미디어|배경|장면|화면|신규NPC|직업갱신|팀결성|트위터공식|인스타공식|스레드공식|유튜브공식|위버스공식|트위터|인스타|인스타그램|스레드|유튜브|위버스|틱톡|커뮤니티|더쿠|인스티즈|팬카페)/i;
         const sceneLines = [];
         const blocks = [];
         let current = null;
