@@ -4777,8 +4777,8 @@
           // Normalize markdown bold/italic wrappers, double brackets, pipe headers (| 윈터 |), bold headers (**홍보팀장**), colon headers (윈터:), and bare role/name headers before *narration* + "dialogue"
           let line = rawBodyLine
             .replace(/^\*{1,2}\s*(\[+[^\]]+\]+)\s*\*{1,2}\s*/, '$1 ')
-            .replace(/^\[+\s*([^\]]{1,55}?)\s*\]+\s*/, '[$1] ');
-          if (!soloMode && !/^\[/.test(line)) {
+            .replace(/^\[+\s*([^\]]{1,85}?)\s*\]+\s*/, '[$1] ');
+          if (!/^\[/.test(line)) {
             const pipeSp = line.match(/^[|｜]\s*([^|｜\n]{1,40}?)\s*[|｜]\s*(.+)$/);
             const boldSp = !pipeSp && line.match(/^\*\*([^*\n]{1,40}?)\*\*\s*:?\s*(.+)$/);
             const colonSp = !pipeSp && !boldSp && line.match(/^([가-힣A-Za-z0-9·()_\s-]{1,28}?)\s*[:：]\s*((?:\*[^*]+\*\s*)?["“].+)$/);
@@ -4815,8 +4815,8 @@
             if (scContent) sceneLines.push(scContent);
             continue;
           }
-          const spMatch = line.match(/^\[([^\]]{1,55})\]\s*(.*)$/);
-          if (spMatch && !nonSpeakerTagRe.test(spMatch[1].trim()) && !soloMode) {
+          const spMatch = line.match(/^\[([^\]]{1,85})\]\s*(.*)$/);
+          if (spMatch && !nonSpeakerTagRe.test(spMatch[1].trim())) {
             inSceneSection = false;
             const spNameClean = spMatch[1].replace(/[\[\]]/g, '').trim();
             let spContent = spMatch[2].trim();
@@ -4827,20 +4827,16 @@
           } else {
             const cleanedLine = (spMatch && spMatch[1].trim().startsWith('/'))
               ? spMatch[2].trim()
-              : (spMatch && soloMode ? spMatch[2].trim() : rawBodyLine);
+              : rawBodyLine;
             if (!cleanedLine) continue;
-            if (soloMode || inSceneSection) {
+            const hasSpokenQuote = /"[^"]{2,}"/.test(cleanedLine) || /“[^”]{2,}”/.test(cleanedLine);
+            if (hasSpokenQuote) {
+              inSceneSection = false;
+              const fallbackSpeaker = (all && all[0]) ? all[0].name : (char.name || '캐릭터');
+              if (current) blocks.push(current);
+              current = { speaker: fallbackSpeaker, content: cleanedLine };
+            } else if (inSceneSection || !current) {
               sceneLines.push(cleanedLine.replace(/^\*+|\*+$/g, '').trim());
-            } else if (!current) {
-              if (!/"[^"]+"/.test(cleanedLine) && !/“[^”]+”/.test(cleanedLine)) {
-                sceneLines.push(cleanedLine.replace(/^\*+|\*+$/g, '').trim());
-              } else if (sceneLines.length > 0) {
-                // Untagged prose after [장면] stays in scene instead of falsely attributing user monologue to an idol
-                sceneLines.push(cleanedLine.replace(/^\*+|\*+$/g, '').trim());
-              } else {
-                const fallbackSpeaker = (all && all[0]) ? all[0].name : (char.name || '캐릭터');
-                current = { speaker: fallbackSpeaker, content: cleanedLine };
-              }
             } else {
               current.content += (current.content ? '\n' : '') + cleanedLine;
             }
@@ -4940,12 +4936,8 @@
           };
         }).filter(d => d.text || d.narration);
 
-        // Hard guard: if soloMode is true, never emit character dialogue badges; or if an idol badge is clearly speaking user's own monologue
-        if (soloMode && dialogues.length > 0) {
-          const extraScene = dialogues.map(d => (d.rawFreeFlow || d.text || '').replace(/\*([^*]+)\*/g, '$1').trim()).filter(Boolean).join('\n');
-          if (extraScene) sceneText = [sceneText, extraScene].filter(Boolean).join('\n\n');
-          dialogues.length = 0;
-        } else if (dialogues.length > 0) {
+        // Guard ONLY true user-monologue self-reference artifacts (never discard real character dialogues!)
+        if (dialogues.length > 0) {
           for (let i = dialogues.length - 1; i >= 0; i--) {
             const d = dialogues[i];
             const spName = String(d.speaker || '').trim();
@@ -5000,7 +4992,7 @@
           expected: '',
           suggestions: [],
           isFreeFlow: true,
-          isSoloScene: Boolean(soloMode || dialogues.length === 0)
+          isSoloScene: Boolean(dialogues.length === 0)
         };
       }
 
