@@ -4751,10 +4751,40 @@
             if (inSceneSection && sceneLines.length > 0 && sceneLines[sceneLines.length - 1] !== '') sceneLines.push('');
             continue;
           }
-          // Normalize markdown bold/italic wrappers and double brackets around tags
+          // Normalize markdown bold/italic wrappers, double brackets, pipe headers (| 윈터 |), bold headers (**홍보팀장**), colon headers (윈터:), and bare role/name headers before *narration* + "dialogue"
           let line = rawBodyLine
             .replace(/^\*{1,2}\s*(\[+[^\]]+\]+)\s*\*{1,2}\s*/, '$1 ')
             .replace(/^\[+\s*([^\]]{1,55}?)\s*\]+\s*/, '[$1] ');
+          if (!soloMode && !/^\[/.test(line)) {
+            const pipeSp = line.match(/^[|｜]\s*([^|｜\n]{1,40}?)\s*[|｜]\s*(.+)$/);
+            const boldSp = !pipeSp && line.match(/^\*\*([^*\n]{1,40}?)\*\*\s*:?\s*(.+)$/);
+            const colonSp = !pipeSp && !boldSp && line.match(/^([가-힣A-Za-z0-9·()_\s-]{1,28}?)\s*[:：]\s*((?:\*[^*]+\*\s*)?["“].+)$/);
+            if (pipeSp && !nonSpeakerTagRe.test(pipeSp[1].trim())) {
+              line = `[${pipeSp[1].trim()}] ${pipeSp[2].trim()}`;
+            } else if (boldSp && !nonSpeakerTagRe.test(boldSp[1].trim()) && (/["“]/.test(boldSp[2]) || /\*[^*]+\*/.test(boldSp[2]))) {
+              line = `[${boldSp[1].trim()}] ${boldSp[2].trim()}`;
+            } else if (colonSp && !nonSpeakerTagRe.test(colonSp[1].trim()) && !/^(?:제목|출처|본문|댓글|무드|포인트|한줄소감|장소|평판|알림|감정)$/i.test(colonSp[1].trim())) {
+              line = `[${colonSp[1].trim()}] ${colonSp[2].trim()}`;
+            } else if (/["“][^"”]+["”]/.test(line)) {
+              // Handle bare speaker prefix before *narration* "dialogue" or directly before "dialogue" (e.g. "홍보팀장 *태블릿을 두드리며* "..."", "네메시스 리더·메인댄서 *문을 열며* "..."")
+              const bareStarSp = line.match(/^([가-힣A-Za-z0-9·()_\s-]{2,26}?)\s+(\*[^*]+\*[\s\S]*["“].*)$/);
+              const knownNameList = (all || []).map(p => p && p.name).filter(Boolean);
+              const bareKnownSp = !bareStarSp && knownNameList.length
+                ? line.match(new RegExp('^(' + knownNameList.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\s+([\s\S]*["“].*)$'))
+                : null;
+              const bareRoleSp = !bareStarSp && !bareKnownSp
+                ? line.match(/^([가-힣A-Za-z0-9·()_\s-]{2,26}?(?:팀장|부장|과장|실장|대표|사장|이사|총괄|매니저|디렉터|프로듀서|트레이너|안무가|기자|피디|PD|스태프|간부|리더|메인댄서|메인보컬|메인래퍼|센터|막내|멤버|연습생|선배|후배|선생님|교수|코치|작곡가))\s+([\s\S]*["“].*)$/)
+                : null;
+              const cand = bareStarSp || bareKnownSp || bareRoleSp;
+              if (cand) {
+                const candName = cand[1].trim();
+                const looksLikeClause = /(?:은|는|이|가|을|를|의|와|과|도|에서|에게|으로|부터|까지|처럼|보다|해서|면서|어서|아서|여서|하고|하며|이다|였다|했다|한다|된다)$/.test(candName);
+                if (candName.length >= 2 && !looksLikeClause && !nonSpeakerTagRe.test(candName)) {
+                  line = `[${candName}] ${cand[2].trim()}`;
+                }
+              }
+            }
+          }
           const sceneTagMatch = line.match(/^\[(?:장면|배경|장면\s*묘사|배경\s*묘사)\]\s*:?\s*(.*)$/i);
           if (sceneTagMatch) {
             inSceneSection = true;
