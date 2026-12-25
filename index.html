@@ -2155,34 +2155,108 @@
         }
       };
 
-      const DEBUT_TEAM_PRESETS = [
-        {
-          teamName: 'GENESIS (제네시스)',
-          concept: '강렬한 시네마틱 퍼포먼스 & 하이엔드 힙합·팝',
-          members: [
-            { name: '강도윤', role: '리더 · 메인댄서', personality: '든든하고 카리스마 있는 맏형' },
-            { name: '이시우', role: '메인보컬', personality: '감성적이고 다정한 음색 천재' },
-            { name: '박하진', role: '메인래퍼 · 프로듀싱', personality: '시크하지만 무대 밖에선 장난기 가득' },
-            { name: '최태민', role: '비주얼 · 막내', personality: '에너지 넘치고 애교 많은 분위기 메이커' }
-          ]
-        },
-        {
-          teamName: 'ECLIPSE (이클립스)',
-          concept: '몽환적인 다크 판타지 & 감각적 R&B 퍼포먼스',
-          members: [
-            { name: '서현우', role: '리더 · 올라운더', personality: '침착하게 팀을 이끄는 완벽주의자' },
-            { name: '한지호', role: '메인보컬', personality: '깊은 저음과 유쾌한 입담의 소유자' },
-            { name: '윤서진', role: '메인댄서', personality: '무대 위 눈빛이 돌변하는 퍼포먼스 장인' },
-            { name: '정민재', role: '서브래퍼 · 막내', personality: '직진 본능과 솔직한 매력의 소유자' }
-          ]
-        }
+      const RAND_SURNAMES = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '전', '홍', '고', '문', '양', '손', '배', '백', '허', '유', '남', '심', '노', '하', '곽', '성', '차', '주', '우', '구', '민', '진', '채', '원'];
+      const RAND_FEMALE_GIVEN = [
+        '서아', '하윤', '지안', '서윤', '하은', '지유', '시은', '수아', '아린', '채원', '소율', '다은', '예린', '유나', '민서', '나연',
+        '지민', '세아', '연우', '유진', '은채', '보미', '가온', '해인', '소희', '다인', '리안', '예서', '수빈', '채아', '하린', '서현',
+        '주아', '아윤', '유빈', '세빈', '지아', '나은', '태희', '로아', '시연', '민지', '연서', '가영', '효주', '지혜', '도연', '은서'
       ];
+      const RAND_MALE_GIVEN = [
+        '도현', '준서', '시윤', '건우', '은우', '유준', '선우', '민준', '주원', '지환', '태오', '이안', '연준', '재윤', '수호', '승민',
+        '현준', '동하', '태윤', '찬영', '성훈', '우진', '진우', '하람', '윤호', '정우', '민혁', '세준', '기현', '준혁', '도하', '재민',
+        '시온', '규빈', '유찬', '태현', '승우', '주혁', '지훈', '현성', '영훈', '지성', '원빈', '재현', '민성', '찬희', '성민', '다훈'
+      ];
+      const RAND_GIRL_TEAM_WORDS = [
+        ['VELVETIA', '벨베티아'], ['LUNARIA', '루나리아'], ['CELESTE', '셀레스트'], ['SERAPHINE', '세라핀'],
+        ['PRISMATIC', '프리즈매틱'], ['AURELIA', '아우렐리아'], ['STARLIT', '스탈릿'], ['MIRABELLE', '미라벨'],
+        ['FLORENCE', '플로렌스'], ['VIOLETTA', '비올레타'], ['CRYSTALIA', '크리스탈리아'], ['SOLARIA', '솔라리아'],
+        ['NOCTURNA', '녹투르나'], ['CHERISH', '체리시'], ['ELYSIA', '엘리시아'], ['IRISIA', '이리시아']
+      ];
+      const RAND_BOY_TEAM_WORDS = [
+        ['VORTEX', '보텍스'], ['CHRONOS', '크로노스'], ['VALKYR', '발키르'], ['AETHER', '에테르'],
+        ['KINETIC', '키네틱'], ['ZENITH', '제니스'], ['VERITAS', '베리타스'], ['HYPERION', '하이페리온'],
+        ['SOLSTICE', '솔스티스'], ['AXIOM', '액시엄'], ['OBSIDIAN', '옵시디언'], ['PARADOX', '패러독스'],
+        ['NEXUS', '넥서스'], ['ORION', '오리온'], ['IGNITE', '이그나이트'], ['CATALYST', '카탈리스트']
+      ];
+      const RAND_GIRL_CONCEPTS = [
+        '청량한 하이틴 팝 & 에너제틱 퍼포먼스',
+        '몽환적 신스팝 & 우아한 판타지 무드',
+        '세련된 Y2K 시티팝 & 감각적 보컬 하모니',
+        '당당한 걸크러시 & 트렌디 일렉트로 팝'
+      ];
+      const RAND_BOY_CONCEPTS = [
+        '강렬한 퍼포먼스 & 트렌디 힙합·팝',
+        '세련된 얼터너티브 R&B & 감각적 칼군무',
+        '청량한 소년미 팝록 & 라이브 밴드 사운드',
+        '시네마틱 다크 팝 & 압도적 무대 연출'
+      ];
+
+      function detectGroupGenderFromText(text) {
+        const t = String(text || '');
+        if (/걸그룹|여돌|여자\s*아이돌|여성\s*그룹|걸즈|소녀\s*그룹|여자\s*그룹/.test(t)) return 'girl';
+        if (/보이그룹|남돌|남자\s*아이돌|남성\s*그룹|보이즈|남자\s*그룹/.test(t)) return 'boy';
+        return null;
+      }
+
+      function extractCustomTeamName(text) {
+        const t = String(text || '').trim();
+        if (!t) return '';
+        const patterns = [
+          /(?:팀명|그룹명|팀\s*이름|그룹\s*이름)(?:은|는|을|를|이|가)?\s*[:：]?\s*['"‘“]?([가-힣A-Za-z0-9·&!\-\s]{2,24}?)['"’”]?(?:으?로|으로|라고|라\s*하|로\s*하|로\s*정|로\s*데뷔|야|이야|입니다|임|\.|,|\n|$)/i,
+          /['"‘“]([가-힣A-Za-z0-9·&!\-\s]{2,24}?)['"’”]\s*(?:으?로|라는\s*(?:팀|그룹)|팀으로|그룹으로)\s*(?:데뷔|결성|만들|런칭)/i
+        ];
+        for (const re of patterns) {
+          const m = t.match(re);
+          if (m && m[1]) {
+            const cleaned = m[1].trim().replace(/(?:으?로|라고|팀|그룹)$/, '').trim();
+            if (cleaned.length >= 2 && !/^(?:새|새로운|신인|우리|아이돌|걸그룹|보이그룹)$/.test(cleaned)) return cleaned;
+          }
+        }
+        return '';
+      }
+
+      function pickRandomUnique(arr, count) {
+        const pool = [...arr];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        return pool.slice(0, count);
+      }
+
+      function generateRandomDebutTeam(opts = {}) {
+        const gender = opts.groupType === 'girl' ? 'girl' : (opts.groupType === 'boy' ? 'boy' : (Math.random() < 0.5 ? 'girl' : 'boy'));
+        const isGirl = gender === 'girl';
+        const surnames = pickRandomUnique(RAND_SURNAMES, 4);
+        const givens = pickRandomUnique(isGirl ? RAND_FEMALE_GIVEN : RAND_MALE_GIVEN, 4);
+        const roles = isGirl
+          ? ['리더 · 메인보컬', '메인댄서 · 센터', '메인래퍼 · 프로듀싱', '비주얼 · 막내']
+          : ['리더 · 올라운더', '메인보컬', '메인댄서', '메인래퍼 · 막내'];
+        const personalities = isGirl
+          ? ['부드럽지만 카리스마 있게 팀을 이끄는 리더', '무대 위에서 단번에 시선을 사로잡는 퍼포먼스 천재', '트렌디한 감각과 솔직한 매력의 분위기 메이커', '맑은 에너지와 당찬 패기의 막내']
+          : ['침착하고 든든하게 팀을 이끄는 리더', '깊은 음색과 따뜻한 배려심의 보컬리스트', '무대 위 눈빛이 돌변하는 퍼포먼스 장인', '유쾌한 입담과 직진 매력의 막내'];
+        const teamPair = pickRandomUnique(isGirl ? RAND_GIRL_TEAM_WORDS : RAND_BOY_TEAM_WORDS, 1)[0];
+        const concept = pickRandomUnique(isGirl ? RAND_GIRL_CONCEPTS : RAND_BOY_CONCEPTS, 1)[0];
+        const teamName = (opts.customTeamName && String(opts.customTeamName).trim())
+          ? String(opts.customTeamName).trim()
+          : `${teamPair[0]} (${teamPair[1]})`;
+        return {
+          teamName,
+          groupType: gender,
+          concept: `${isGirl ? '걸그룹' : '보이그룹'} · ${concept}`,
+          members: surnames.map((sn, i) => ({
+            name: sn + givens[i],
+            role: roles[i],
+            personality: personalities[i]
+          }))
+        };
+      }
 
       function detectJobAndNpc(text, chatData) {
         if (!chatData) return { jobChanged: false, debutCreated: false };
         const raw = `${text || ''} ${(state.persona && state.persona.bio) || ''}`;
         let detected = null;
-        if (/아이돌\s*데뷔|데뷔\s*준비|데뷔하|연습생|보이그룹|걸그룹\s*데뷔|우리\s*팀\s*데뷔|제네시스|이클립스/.test(text || '')) {
+        if (/아이돌\s*데뷔|데뷔\s*준비|데뷔하|데뷔\s*시키|연습생|보이그룹|걸그룹\s*데뷔|우리\s*팀\s*데뷔|신인\s*그룹/.test(text || '')) {
           detected = 'idol_debut';
         } else if (/기자|취재|특종|보도국|언론사|기사\s*쓰/.test(text || '')) {
           detected = 'reporter';
@@ -2208,9 +2282,17 @@
           const roster = JOB_NPC_ROSTERS[detected];
           showToast(`${roster.emoji} 직업 감지: ${roster.label} — 전담 동료 NPC가 활성화되었습니다!`);
         }
-        if (chatData.userJob === 'idol_debut' && !chatData.debutTeam) {
-          const preset = DEBUT_TEAM_PRESETS[Math.floor(Math.random() * DEBUT_TEAM_PRESETS.length)];
-          chatData.debutTeam = JSON.parse(JSON.stringify(preset));
+        const customTeamName = extractCustomTeamName(text || '');
+        const genderHint = detectGroupGenderFromText(text || '');
+        if (customTeamName) {
+          chatData.debutTeam = generateRandomDebutTeam({
+            groupType: genderHint || (chatData.debutTeam && chatData.debutTeam.groupType) || 'boy',
+            customTeamName
+          });
+          debutCreated = true;
+        } else if (chatData.userJob === 'idol_debut' && !chatData.debutTeam && !(state.geminiApiKey && state.geminiApiKey.trim())) {
+          // Offline fallback only: generate a fresh random gender-matched team (when Gemini API is active, AI creates the team dynamically via [팀결성:])
+          chatData.debutTeam = generateRandomDebutTeam({ groupType: genderHint || 'boy' });
           debutCreated = true;
         }
         return { jobChanged, debutCreated };
@@ -3662,7 +3744,8 @@
             creativity: 'standard',
             realismMode: 'balanced',
             antiCliche: true,
-            pinnedFacts: []
+            pinnedFacts: [],
+            deletedPinnedFacts: []
           };
         } else {
           if (!chatData.qualityConfig.pacing) chatData.qualityConfig.pacing = 'novel';
@@ -3671,6 +3754,7 @@
           if (!chatData.qualityConfig.realismMode) chatData.qualityConfig.realismMode = 'balanced';
           if (typeof chatData.qualityConfig.antiCliche !== 'boolean') chatData.qualityConfig.antiCliche = true;
           if (!Array.isArray(chatData.qualityConfig.pinnedFacts)) chatData.qualityConfig.pinnedFacts = [];
+          if (!Array.isArray(chatData.qualityConfig.deletedPinnedFacts)) chatData.qualityConfig.deletedPinnedFacts = [];
         }
       }
 
@@ -5271,7 +5355,8 @@
             : `[등장인물]: ${all.map(p => `${p.name}(${p.role}, 말투: ${p.speech})`).join(' / ')}`,
           char.personaDepth ? `[성격 디테일]: 성향 ${char.personaDepth.mbti}, 로맨스 스타일(${char.personaDepth.romanceStyle}), 갈등 스타일(${char.personaDepth.conflictStyle})` : '',
           STORY_TONE_PROMPTS[chatData.storyTone || 'tiki'] || STORY_TONE_PROMPTS.tiki,
-          (Array.isArray(qCfg.pinnedFacts) && qCfg.pinnedFacts.length > 0) ? `[📌 절대 기억 핀 — 어떤 상황에서도 절대 어기거나 잊지 말 것]:\n${qCfg.pinnedFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
+          (Array.isArray(qCfg.pinnedFacts) && qCfg.pinnedFacts.length > 0) ? `[🚨 최우선 절대 기억 핀 — 단 한 줄도 빠뜨리거나 어기지 말고 매 턴 100% 기억·반영할 것]:\n${qCfg.pinnedFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
+          (Array.isArray(qCfg.deletedPinnedFacts) && qCfg.deletedPinnedFacts.length > 0) ? `[🚫 삭제·폐기된 설정 — 절대 다시 언급·반영 금지]: 사용자가 아래 설정을 삭제/철회했다. 이전 대화 기록에 남아 있더라도 이번 턴부터는 완전히 없었던 일로 취급하고 대사·지문·기사·속마음 어디에서도 절대 다시 언급하거나 전제하지 마라:\n${qCfg.deletedPinnedFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}` : '',
           pacingPromptMap[qCfg.pacing] || pacingPromptMap.novel,
           proactivityPromptMap[qCfg.proactivity] || proactivityPromptMap.balanced,
           realismPromptMap[qCfg.realismMode] || realismPromptMap.balanced,
@@ -5312,10 +5397,19 @@
             linesOut.push(`[소속사 현실 구조]: ${ag.name} (${ag.hq} / ${ag.structure} / 주요 직책: ${ag.roles}). 아이돌 데뷔·연예계 업무 상황에서는 이 실제 소속사 체제와 직책에 맞춰 현실감 있게 전개하라.`);
             linesOut.push(`[직업 자동 동기화]: 사용자가 대화 중 자신의 새로운 직업·직급·부서(예: 대기업 대표, 사회부 기자 등)를 밝히면 응답 맨 아래에 [직업갱신: 직업명]을 한 줄 남겨라.`);
             linesOut.push(`[이 대화방 전용 NPC 캐스트]: ${roomNpcList}. 직장 인물뿐 아니라 사용자가 언급하거나 말을 건 친구·가족·동창·매니저·스태프·경호원·기자·팬·점원·행인 등 모든 제3자 NPC를 즉시 [이름(관계)] 화자 태그로 직접 등장시켜 대사로 반응하게 하라. 메인 아이돌이 다른 공간(예: 무대 위 vs 객석)에 떨어져 있다면 억지로 메인 아이돌이 대답하게 만들지 말고, 사용자 옆에 있는 NPC가 주 화자로 대화를 이끌어라. 새 NPC가 처음 등장하면 응답 맨 아래에 [신규NPC: 이름 | 관계/직책 | 한줄특징]을 남겨 기억시켜라.`);
-            if (chatData.debutTeam) {
-              linesOut.push(`[이 방에서 결성된 상대 데뷔팀]: 팀명 ${chatData.debutTeam.teamName} (${chatData.debutTeam.concept}), 팀원: ${chatData.debutTeam.members.map(m => `${m.name}(${m.role})`).join(', ')}`);
-            } else if (/아이돌|연습생|데뷔|보이그룹|걸그룹|팀명/.test(jobTxt + ' ' + (userMsg || ''))) {
-              linesOut.push(`[아이돌 데뷔팀 AI 자동 결성]: 사용자가 데뷔·팀 결성을 진행하면 소속사 대표/센터장/프로듀서가 대화 속에서 직접 팀명·컨셉·동료 멤버 3~4명을 자연스럽게 지어주고, 맨 아래에 [팀결성: 팀명 | 소속사·컨셉 | 멤버1(포지션), 멤버2(포지션), ...] 태그를 남겨라.`);
+            const wantNewGroup = /새\s*그룹|신인\s*그룹|걸그룹\s*데뷔|보이그룹\s*데뷔|팀명|데뷔\s*시키|데뷔\s*그룹|그룹\s*만들|팀\s*결성/.test(userMsg || '');
+            if (chatData.debutTeam && !wantNewGroup) {
+              linesOut.push(`[이 방에서 결성된 데뷔팀]: 팀명 ${chatData.debutTeam.teamName} (${chatData.debutTeam.concept}), 팀원: ${chatData.debutTeam.members.map(m => `${m.name}(${m.role})`).join(', ')}`);
+            }
+            if (!chatData.debutTeam || wantNewGroup) {
+              if (/아이돌|연습생|데뷔|보이그룹|걸그룹|팀명|그룹/.test(jobTxt + ' ' + (userMsg || ''))) {
+                const gHint = detectGroupGenderFromText((userMsg || '') + ' ' + jobTxt);
+                const seedTeam = generateRandomDebutTeam({ groupType: gHint || (Math.random() < 0.5 ? 'girl' : 'boy') });
+                const genderRule = gHint === 'girl'
+                  ? '반드시 걸그룹(전원 여성 멤버 이름)'
+                  : (gHint === 'boy' ? '반드시 보이그룹(전원 남성 멤버 이름)' : '걸그룹이면 전원 여성 이름, 보이그룹이면 전원 남성 이름');
+                linesOut.push(`[아이돌 데뷔팀 동적 생성 규칙(필수)]: 사용자가 대화 중 직접 정한 그룹명·멤버명이 있으면 반드시 그 이름을 그대로 사용하고, 회사에서 임의로 데뷔시키는 경우에만 매번 새로운 독창적 팀명과 난수 멤버 이름을 제작하라(⛔ ECLIPSE/이클립스/GENESIS/제네시스/서현우/한지호/윤서진/정민재/강도윤/이시우/박하진/최태민 등 고정 이름 절대 재사용 금지!). 성별 규칙: ${genderRule}으로 구성하라. (참고용 이번 턴 랜덤 시드: 팀명 '${seedTeam.teamName}', 멤버 ${seedTeam.members.map(m => `${m.name}(${m.role})`).join(', ')}) — 팀이 확정/결성되면 맨 아래에 반드시 [팀결성: 팀명 | 걸그룹 또는 보이그룹·컨셉 | 멤버1(포지션), 멤버2(포지션), ...] 태그를 남겨라.`);
+              }
             }
             if (/^\(🤫/.test(userMsg || '')) {
               linesOut.push(`[단체방 비밀 귓속말]: 사용자가 특정 멤버에게만 몰래 속삭였다. 해당 멤버만 그 내용을 정확히 듣고 은밀하게(설렘·당황·귓속말 답장) 반응하고, 다른 멤버들은 내용은 못 들은 채 둘의 수상한 분위기나 표정 변화만 눈치채며 반응하라.`);
@@ -8608,7 +8702,7 @@
                 const pinsHtml = (q.pinnedFacts || []).length > 0
                   ? q.pinnedFacts.map((pf, pi) => `
                       <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-[11px] text-amber-100">
-                        <span class="truncate">📌 ${escapeHtml(pf)}</span>
+                        <span class="whitespace-pre-wrap break-words leading-relaxed">📌 ${escapeHtml(pf)}</span>
                         <button type="button" data-del-pin="${pi}" class="shrink-0 text-[10px] text-rose-300 hover:text-rose-200 font-bold">삭제</button>
                       </div>`).join('')
                   : `<div class="text-[11px] text-slate-400">아직 고정된 설정이 없습니다. 절대 잊지 말아야 할 설정을 추가해 보세요.</div>`;
@@ -8653,10 +8747,10 @@
                     <button type="button" id="toggleAntiClicheBtn" class="px-3 py-1 rounded-full text-[11px] font-extrabold border transition-colors ${q.antiCliche ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-400'}">${q.antiCliche ? 'ON' : 'OFF'}</button>
                   </div>
                   <div class="space-y-2 p-3 rounded-2xl bg-[#0e0b1d] border border-amber-400/25">
-                    <div class="text-[11px] font-extrabold text-amber-300">📌 절대 기억 핀 (${(q.pinnedFacts || []).length}/6)</div>
-                    <div class="flex gap-1.5">
-                      <input type="text" id="newPinFactInput" maxlength="80" placeholder="예: 나는 성수고 3학년 수시 합격생 / 카리나와 비밀 관계" class="flex-1 px-3 py-1.5 rounded-xl bg-[#16132b] border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
-                      <button type="button" id="addPinFactBtn" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-xs font-bold text-amber-200">고정</button>
+                    <div class="text-[11px] font-extrabold text-amber-300">📌 절대 기억 핀 (${(q.pinnedFacts || []).length}개 고정 · 글자수 무제한)</div>
+                    <div class="flex items-start gap-1.5">
+                      <textarea id="newPinFactInput" rows="2" placeholder="글자수 제한 없이 절대 잊지 말아야 할 설정을 자유롭게 입력하세요. (삭제 시 다음 대화부터 언급 금지)" class="flex-1 px-3 py-2 rounded-xl bg-[#16132b] border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-y leading-relaxed"></textarea>
+                      <button type="button" id="addPinFactBtn" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-xs font-bold text-amber-200">고정</button>
                     </div>
                     <div class="space-y-1.5">${pinsHtml}</div>
                   </div>
@@ -8744,21 +8838,26 @@
             if (!val) return;
             const chatData = ensureChat(state.activeCharId);
             ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
-            if (chatData.qualityConfig.pinnedFacts.length >= 6) {
-              showToast('절대 기억 핀은 최대 6개까지 고정할 수 있습니다.');
-              return;
-            }
             chatData.qualityConfig.pinnedFacts.push(val);
+            // If user re-adds a previously deleted pin, remove it from deletedPinnedFacts
+            chatData.qualityConfig.deletedPinnedFacts = (chatData.qualityConfig.deletedPinnedFacts || []).filter(x => x !== val);
             saveState(); renderRelationModal();
-            showToast('📌 절대 기억 핀에 고정되었습니다!');
+            showToast('📌 절대 기억 핀에 고정되었습니다! (글자수 무제한 · 매 턴 필수 반영)');
             return;
           }
           const delPinBtn = e.target.closest('[data-del-pin]');
           if (delPinBtn) {
             const chatData = ensureChat(state.activeCharId);
             ensureLivingWorldState(chatData, getScenario(chatData.scenarioId || 'stage'));
-            chatData.qualityConfig.pinnedFacts.splice(Number(delPinBtn.dataset.delPin), 1);
+            const removed = chatData.qualityConfig.pinnedFacts.splice(Number(delPinBtn.dataset.delPin), 1);
+            if (removed && removed[0]) {
+              if (!Array.isArray(chatData.qualityConfig.deletedPinnedFacts)) chatData.qualityConfig.deletedPinnedFacts = [];
+              if (!chatData.qualityConfig.deletedPinnedFacts.includes(removed[0])) {
+                chatData.qualityConfig.deletedPinnedFacts.push(removed[0]);
+              }
+            }
             saveState(); renderRelationModal();
+            showToast('🗑️ 핀을 삭제했습니다. 다음 대화부터 해당 설정은 언급하지 않습니다.');
             return;
           }
         });
